@@ -309,17 +309,19 @@ export default function TitleDetailPage() {
   return (
     <div className="space-y-8">
       {/* Crunchyroll-style Full-Bleed Hero */}
-      <section className="relative overflow-hidden rounded-3xl border border-[var(--k-border)] bg-[#0A0B0E]">
-        <div className="absolute inset-0 md:left-1/3">
-          <PosterArtwork
-            mediaId={media.id}
-            title={media.title}
-            imageUrl={media.backdropUrl ?? media.posterUrl}
-            landscape
-          />
+      <section className="relative rounded-3xl border border-[var(--k-border)] bg-[#0A0B0E]">
+        <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-3xl">
+          <div className="absolute inset-0 md:left-1/3">
+            <PosterArtwork
+              mediaId={media.id}
+              title={media.title}
+              imageUrl={media.backdropUrl ?? media.posterUrl}
+              landscape
+            />
+          </div>
+          <div className="absolute inset-0 bg-gradient-to-t from-[#0A0B0E] via-[#0A0B0E]/75 to-[#0A0B0E]/20" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#0A0B0E] via-[#0A0B0E]/85 to-transparent" />
         </div>
-        <div className="absolute inset-0 bg-gradient-to-t from-[#0A0B0E] via-[#0A0B0E]/75 to-[#0A0B0E]/20" />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#0A0B0E] via-[#0A0B0E]/85 to-transparent" />
 
         <div className="relative z-10 p-6 sm:p-10 space-y-5 text-white">
           <button
@@ -441,7 +443,7 @@ export default function TitleDetailPage() {
                     onClick={() => setCollectionsOpen(false)}
                     aria-hidden="true"
                   />
-                  <div className="absolute top-12 left-0 z-30 w-72 rounded-2xl bg-[#12141A] border border-white/15 p-3.5 shadow-2xl space-y-2.5">
+                  <div className="absolute top-12 left-0 z-30 w-72 max-w-[calc(100vw-3rem)] rounded-2xl bg-[#12141A] border border-white/15 p-3.5 shadow-2xl space-y-2.5">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-semibold text-white">Add to Collection</span>
                       <span className="text-[11px] text-slate-400">
