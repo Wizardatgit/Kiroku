@@ -1,0 +1,19 @@
+{
+  "name": "kiroku",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:web": "npm run dev --workspace=@kiroku/web",
+    "dev:mobile": "npm run start --workspace=@kiroku/mobile",
+    "build:web": "npm run build --workspace=@kiroku/web",
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2"
+  }
+}

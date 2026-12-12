@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Test shared package
+        run: npm test --workspace=@kiroku/shared
+
+      - name: Typecheck workspaces
+        run: npm run typecheck
+
+      - name: Build web app
+        run: npm run build --workspace=@kiroku/web
+
+      - name: Validate Expo mobile config
+        run: cd apps/mobile && CI=1 npx --no-install expo config --type public

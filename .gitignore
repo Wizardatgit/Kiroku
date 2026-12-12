@@ -1,0 +1,23 @@
+# Dependencies & package manager
+node_modules/
+.pnp
+.pnp.*
+npm-debug.log*
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+
+# Build & framework caches
+dist/
+build/
+.next/
+out/
+.expo/
+.turbo/
+*.tsbuildinfo
+
+# OS & editor junk
+.DS_Store
+Thumbs.db

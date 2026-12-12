@@ -1,0 +1,19 @@
+{
+  "expo": {
+    "name": "Kiroku",
+    "slug": "kiroku",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "kiroku",
+    "userInterfaceStyle": "automatic",
+    "plugins": ["expo-router"],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "app.kiroku.mobile"
+    },
+    "android": {
+      "package": "app.kiroku.mobile",
+      "edgeToEdgeEnabled": true
+    }
+  }
+}
