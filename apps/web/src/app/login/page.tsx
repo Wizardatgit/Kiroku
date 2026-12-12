@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useKiroku } from '@/lib/store';
+import { toProfileHref } from '@/lib/status';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -61,15 +62,15 @@ export default function LoginPage() {
   return (
     <div className="max-w-md mx-auto py-8 sm:py-14 space-y-6">
       <div className="space-y-2 text-center">
-        <h1 className="font-editorial text-4xl">Sign in to Kiroku</h1>
+        <h1 className="text-3xl sm:text-4xl font-bold tracking-[-0.03em]">Sign in to Kiroku</h1>
         <p className="text-xs sm:text-sm text-[var(--k-text-2)]">
           Sync your anime library, collections, and stats across web and mobile.
         </p>
       </div>
 
       {!isConfigured ? (
-        <div className="rounded-2xl bg-[var(--k-surface)] border border-[var(--k-border)] p-6 space-y-4">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--k-subtle)] border border-[var(--k-border)] text-xs font-semibold text-[var(--k-accent-soft)]">
+        <div className="rounded-[var(--k-radius)] bg-[var(--k-surface)] border border-[var(--k-border)] p-6 space-y-4">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--k-accent-soft)] border border-[var(--k-accent)]/30 text-xs font-semibold text-[var(--k-accent)]">
             Demo Mode Active
           </div>
           <p className="text-sm text-[var(--k-text-2)] leading-relaxed">
@@ -80,7 +81,7 @@ export default function LoginPage() {
           <div className="flex items-center gap-3 pt-1">
             <Link
               href="/"
-              className="px-4 py-2 rounded-full bg-[var(--k-accent)] text-white text-xs font-semibold"
+              className="px-4 py-2 rounded-full bg-[var(--k-accent-solid)] text-white text-xs font-semibold hover:opacity-90"
             >
               Explore Discover →
             </Link>
@@ -93,14 +94,17 @@ export default function LoginPage() {
           </div>
         </div>
       ) : authUserId ? (
-        <div className="rounded-2xl bg-[var(--k-surface)] border border-[var(--k-border)] p-6 space-y-4 text-center">
+        <div className="rounded-[var(--k-radius)] bg-[var(--k-surface)] border border-[var(--k-border)] p-6 space-y-4 text-center">
           <div className="text-sm font-semibold">
-            Signed in as @{profile.username}
+            Signed in as{' '}
+            <Link href={toProfileHref(profile.username)} className="text-[var(--k-accent)] hover:underline">
+              @{profile.username}
+            </Link>
           </div>
           <div className="flex items-center justify-center gap-3">
             <Link
               href="/library"
-              className="px-4 py-2 rounded-full bg-[var(--k-accent)] text-white text-xs font-semibold"
+              className="px-4 py-2 rounded-full bg-[var(--k-accent-solid)] text-white text-xs font-semibold hover:opacity-90"
             >
               Go to Library
             </Link>
@@ -116,7 +120,7 @@ export default function LoginPage() {
       ) : (
         <form
           onSubmit={handleSubmit}
-          className="rounded-2xl bg-[var(--k-surface)] border border-[var(--k-border)] p-6 space-y-4"
+          className="rounded-[var(--k-radius)] bg-[var(--k-surface)] border border-[var(--k-border)] p-6 space-y-4"
         >
           <div className="inline-flex rounded-full bg-[var(--k-bg)] border border-[var(--k-border)] p-1 text-xs w-full">
             {(
@@ -131,7 +135,7 @@ export default function LoginPage() {
                 type="button"
                 onClick={() => setMode(key)}
                 className={`flex-1 py-1.5 rounded-full font-semibold cursor-pointer ${
-                  mode === key ? 'bg-[var(--k-accent)] text-white' : 'text-[var(--k-text-2)]'
+                  mode === key ? 'bg-[var(--k-accent-solid)] text-white' : 'text-[var(--k-text-2)]'
                 }`}
               >
                 {label}
@@ -173,7 +177,7 @@ export default function LoginPage() {
           )}
 
           {feedback && (
-            <div className="rounded-xl bg-[var(--k-subtle)] border border-[var(--k-border)] px-3.5 py-2.5 text-xs text-[var(--k-accent-soft)]">
+            <div className="rounded-xl bg-[var(--k-accent-soft)] border border-[var(--k-accent)]/30 px-3.5 py-2.5 text-xs text-[var(--k-accent)]">
               {feedback}
             </div>
           )}
@@ -181,7 +185,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full py-2.5 rounded-full bg-[var(--k-accent)] text-white text-sm font-semibold cursor-pointer disabled:opacity-60"
+            className="w-full py-2.5 rounded-full bg-[var(--k-accent-solid)] text-white text-sm font-semibold cursor-pointer disabled:opacity-60 hover:opacity-90"
           >
             {submitting
               ? 'Please wait...'

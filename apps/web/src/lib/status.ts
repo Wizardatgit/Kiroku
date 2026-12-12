@@ -21,7 +21,26 @@ export const MEDIA_TYPE_META: Record<MediaType, { label: string; plural: string 
 export function toTitleHref(mediaId: string): string {
   const parsed = parseMediaId(mediaId);
   if (!parsed) return '/';
-  return `/title/anilist/${parsed.externalId}`;
+  return `/title?id=${parsed.externalId}`;
+}
+
+export function toProfileHref(username: string): string {
+  return `/u?user=${encodeURIComponent(username)}`;
+}
+
+export function parseTitleIdParam(
+  idParam: string | null | undefined,
+): { source: 'anilist'; mediaType: MediaType; externalId: number; mediaId: string } | null {
+  if (!idParam) return null;
+  const cleanId = decodeURIComponent(idParam).trim();
+  const ext = Number.parseInt(cleanId.replace(/^anilist:/i, ''), 10);
+  if (!Number.isInteger(ext) || ext <= 0) return null;
+  return {
+    source: 'anilist',
+    mediaType: 'anime',
+    externalId: ext,
+    mediaId: buildMediaId('anilist', 'anime', ext),
+  };
 }
 
 export function parseTitleRouteParams(
@@ -29,20 +48,8 @@ export function parseTitleRouteParams(
   idParam: string,
 ): { source: 'anilist'; mediaType: MediaType; externalId: number; mediaId: string } | null {
   const cleanSource = decodeURIComponent(sourceParam).toLowerCase();
-  const cleanId = decodeURIComponent(idParam);
-
-  if (cleanSource === 'anilist') {
-    const ext = Number.parseInt(cleanId.replace(/^anilist:/, ''), 10);
-    if (!Number.isInteger(ext) || ext <= 0) return null;
-    return {
-      source: 'anilist',
-      mediaType: 'anime',
-      externalId: ext,
-      mediaId: buildMediaId('anilist', 'anime', ext),
-    };
-  }
-
-  return null;
+  if (cleanSource !== 'anilist') return null;
+  return parseTitleIdParam(idParam);
 }
 
 export function formatCountdown(

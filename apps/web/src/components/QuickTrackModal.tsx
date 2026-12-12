@@ -95,10 +95,10 @@ export function QuickTrackModal() {
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--k-accent-soft)]">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--k-accent)]">
               {media.format ?? 'Anime'} · {media.releaseYear ?? '—'}
             </div>
-            <h3 className="font-editorial text-2xl sm:text-3xl leading-tight mt-0.5 text-[var(--k-text)] truncate">
+            <h3 className="text-xl sm:text-2xl font-bold tracking-tight leading-tight mt-0.5 text-[var(--k-text)] truncate">
               {media.title}
             </h3>
           </div>
@@ -137,7 +137,7 @@ export function QuickTrackModal() {
                 onClick={() => handleStatusChange(st)}
                 className={`px-3 py-1.5 rounded-full text-xs font-semibold border cursor-pointer transition ${
                   active
-                    ? 'bg-[var(--k-accent)] text-white border-transparent'
+                    ? 'bg-[var(--k-accent-solid)] text-white border-transparent'
                     : 'bg-[var(--k-surface)] border-[var(--k-border)] text-[var(--k-text-2)]'
                 }`}
               >
@@ -165,7 +165,7 @@ export function QuickTrackModal() {
               type="button"
               onClick={() => stepProgress(1)}
               aria-label="Increase progress"
-              className="w-10 h-10 rounded-full bg-[var(--k-accent)] text-white font-bold text-base cursor-pointer"
+              className="w-10 h-10 rounded-full bg-[var(--k-accent-solid)] text-white font-bold text-base cursor-pointer hover:opacity-90"
             >
               +
             </button>
@@ -237,7 +237,7 @@ export function QuickTrackModal() {
             <button
               type="submit"
               disabled={saving}
-              className="px-5 py-2.5 rounded-full bg-[var(--k-accent)] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
+              className="px-5 py-2.5 rounded-full bg-[var(--k-accent-solid)] text-white text-xs font-semibold cursor-pointer disabled:opacity-60 hover:opacity-90"
             >
               {saving ? 'Saving...' : 'Save Changes'}
             </button>

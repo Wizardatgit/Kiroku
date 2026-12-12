@@ -32,5 +32,11 @@ jobs:
       - name: Build web app
         run: npm run build --workspace=@kiroku/web
 
+      - name: Verify static export build
+        env:
+          NEXT_OUTPUT_EXPORT: 'true'
+          NEXT_PUBLIC_BASE_PATH: '/Kiroku'
+        run: npm run build --workspace=@kiroku/web
+
       - name: Validate Expo mobile config
         run: cd apps/mobile && CI=1 npx --no-install expo config --type public

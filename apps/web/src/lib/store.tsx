@@ -56,6 +56,34 @@ import {
 import { DEMO_ANCHOR_ISO } from './status';
 
 const STORAGE_KEY = 'kiroku_demo_state_v3';
+const THEME_STORAGE_KEY = 'kiroku_dark_theme';
+
+export type DarkTheme = 'liquid' | 'navy';
+
+function mergeMediaItem(prev: MediaItem | undefined, next: MediaItem): MediaItem {
+  if (!prev) return next;
+  return {
+    ...prev,
+    ...next,
+    synopsis: next.synopsis ?? prev.synopsis,
+    posterUrl: next.posterUrl ?? prev.posterUrl,
+    backdropUrl: next.backdropUrl ?? prev.backdropUrl,
+    accentColor: next.accentColor ?? prev.accentColor,
+    totalUnits: next.totalUnits ?? prev.totalUnits,
+    runtimeMins: next.runtimeMins ?? prev.runtimeMins,
+    releaseYear: next.releaseYear ?? prev.releaseYear,
+    nextAiringAt: next.nextAiringAt ?? prev.nextAiringAt,
+    nextAiringEp: next.nextAiringEp ?? prev.nextAiringEp,
+    externalScore: next.externalScore ?? prev.externalScore,
+    format: next.format ?? prev.format,
+    airingStatus: next.airingStatus ?? prev.airingStatus,
+    genres: next.genres.length > 0 ? next.genres : prev.genres,
+    studiosOrNetworks: next.studiosOrNetworks?.length
+      ? next.studiosOrNetworks
+      : prev.studiosOrNetworks,
+    seasons: next.seasons?.length ? next.seasons : prev.seasons,
+  };
+}
 
 interface PersistedDemoState {
   entries: TrackerEntry[];
@@ -85,7 +113,11 @@ interface KirokuContextValue {
   heatmap: ActivityHeatmap;
   trendingAnime: MediaItem[];
   seasonalAnime: MediaItem[];
+  topRatedAnime: MediaItem[];
   airingSchedule: AiringItem[];
+  darkTheme: DarkTheme;
+  setDarkTheme: (theme: DarkTheme) => void;
+  toggleDarkTheme: () => void;
   searchOpen: boolean;
   setSearchOpen: (open: boolean) => void;
   quickTrackTarget: { media: MediaItem; entry?: TrackerEntry | null } | null;
@@ -176,7 +208,40 @@ export function KirokuProvider({ children }: { children: React.ReactNode }) {
 
   const [trendingAnime, setTrendingAnime] = useState<MediaItem[]>([]);
   const [seasonalAnime, setSeasonalAnime] = useState<MediaItem[]>([]);
+  const [topRatedAnime, setTopRatedAnime] = useState<MediaItem[]>([]);
   const [airingSchedule, setAiringSchedule] = useState<AiringItem[]>([]);
+  const [darkTheme, setDarkThemeState] = useState<DarkTheme>('liquid');
+
+  const setDarkTheme = useCallback((next: DarkTheme) => {
+    setDarkThemeState(next);
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.theme = next;
+    }
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(THEME_STORAGE_KEY, next);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  }, []);
+
+  const toggleDarkTheme = useCallback(() => {
+    setDarkThemeState((prev) => {
+      const next: DarkTheme = prev === 'liquid' ? 'navy' : 'liquid';
+      if (typeof document !== 'undefined') {
+        document.documentElement.dataset.theme = next;
+      }
+      if (typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem(THEME_STORAGE_KEY, next);
+        } catch {
+          // Ignore storage errors
+        }
+      }
+      return next;
+    });
+  }, []);
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [quickTrackTarget, setQuickTrackTarget] = useState<{
@@ -188,6 +253,15 @@ export function KirokuProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     setMounted(true);
+    if (typeof window !== 'undefined') {
+      const storedTheme = window.localStorage.getItem(THEME_STORAGE_KEY);
+      if (storedTheme === 'liquid' || storedTheme === 'navy') {
+        setDarkThemeState(storedTheme);
+        document.documentElement.dataset.theme = storedTheme;
+      } else {
+        document.documentElement.dataset.theme = 'liquid';
+      }
+    }
   }, []);
 
   const isDemoMode = !isConfigured || !authUserId;
@@ -212,12 +286,38 @@ export function KirokuProvider({ children }: { children: React.ReactNode }) {
   const rememberMedia = useCallback((items: MediaItem | MediaItem[]) => {
     const arr = Array.isArray(items) ? items : [items];
     if (arr.length === 0) return;
+
+    const incomingById = new Map<string, MediaItem>();
+    for (const item of arr) {
+      incomingById.set(item.id, mergeMediaItem(incomingById.get(item.id), item));
+    }
+
     setMediaMap((prev) => {
       const next = { ...prev };
-      for (const item of arr) {
-        next[item.id] = { ...prev[item.id], ...item };
+      for (const [id, item] of incomingById) {
+        next[id] = mergeMediaItem(prev[id], item);
       }
       return next;
+    });
+
+    setEntries((prev) => {
+      let changed = false;
+      const next = prev.map((entry) => {
+        const incoming = incomingById.get(entry.mediaId);
+        if (!incoming) return entry;
+        const needsBackfill =
+          !entry.media ||
+          !entry.media.posterUrl ||
+          !entry.media.backdropUrl ||
+          !entry.media.accentColor;
+        if (!needsBackfill) return entry;
+        changed = true;
+        return {
+          ...entry,
+          media: mergeMediaItem(entry.media, incoming),
+        };
+      });
+      return changed ? next : prev;
     });
   }, []);
 
@@ -226,8 +326,20 @@ export function KirokuProvider({ children }: { children: React.ReactNode }) {
     if (isConfigured && authUserId) return;
     const saved = loadPersistedDemo();
     if (saved) {
-      setEntries(saved.entries);
-      setMediaMap({ ...DEMO_MEDIA_MAP, ...saved.mediaMap });
+      const mergedMap: Record<string, MediaItem> = { ...DEMO_MEDIA_MAP };
+      for (const [id, item] of Object.entries(saved.mediaMap)) {
+        mergedMap[id] = mergeMediaItem(DEMO_MEDIA_MAP[id], item);
+      }
+      const backfilledEntries = saved.entries.map((entry) => {
+        const mapped = mergedMap[entry.mediaId];
+        if (!mapped) return entry;
+        return {
+          ...entry,
+          media: mergeMediaItem(entry.media, mapped),
+        };
+      });
+      setEntries(backfilledEntries);
+      setMediaMap(mergedMap);
       setActivityLogs(saved.activityLogs);
       setCollectionsRaw(saved.collections);
       setProfile(saved.profile);
@@ -349,12 +461,13 @@ export function KirokuProvider({ children }: { children: React.ReactNode }) {
     let active = true;
     const nowSec = Math.floor(Date.now() / 1000);
 
-    getTrendingAndSeasonal({ perPage: 12 })
+    getTrendingAndSeasonal({ perPage: 16 })
       .then((res) => {
         if (!active) return;
         setTrendingAnime(res.trending);
         setSeasonalAnime(res.seasonal);
-        rememberMedia([...res.trending, ...res.seasonal]);
+        setTopRatedAnime(res.topRated);
+        rememberMedia([...res.trending, ...res.seasonal, ...res.topRated]);
       })
       .catch(() => {
         // Fallback smoothly to demo media items
@@ -990,7 +1103,11 @@ export function KirokuProvider({ children }: { children: React.ReactNode }) {
       heatmap,
       trendingAnime,
       seasonalAnime,
+      topRatedAnime,
       airingSchedule,
+      darkTheme,
+      setDarkTheme,
+      toggleDarkTheme,
       searchOpen,
       setSearchOpen,
       quickTrackTarget,
@@ -1029,7 +1146,11 @@ export function KirokuProvider({ children }: { children: React.ReactNode }) {
       heatmap,
       trendingAnime,
       seasonalAnime,
+      topRatedAnime,
       airingSchedule,
+      darkTheme,
+      setDarkTheme,
+      toggleDarkTheme,
       searchOpen,
       quickTrackTarget,
       openQuickTrack,

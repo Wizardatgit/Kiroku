@@ -108,7 +108,7 @@ export function SearchModal() {
             className="flex-1 bg-transparent text-sm text-[var(--k-text)] placeholder:text-[var(--k-text-3)] focus:outline-none"
           />
           {loading && (
-            <span className="text-xs text-[var(--k-accent-soft)]">Searching...</span>
+            <span className="text-xs text-[var(--k-accent)]">Searching...</span>
           )}
           <button
             type="button"
@@ -153,7 +153,7 @@ export function SearchModal() {
                       </div>
                     </div>
                   </div>
-                  <span className="shrink-0 text-xs font-semibold text-[var(--k-accent-soft)]">
+                  <span className="shrink-0 text-xs font-semibold text-[var(--k-accent)]">
                     Open →
                   </span>
                 </button>

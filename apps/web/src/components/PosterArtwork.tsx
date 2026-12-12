@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { getPaletteForMedia } from '@/lib/demoData';
 
 interface PosterArtworkProps {
@@ -21,6 +21,11 @@ export function PosterArtwork({
   className = '',
 }: PosterArtworkProps) {
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [imageUrl]);
+
   const [c0, c1, c2, c3] = getPaletteForMedia(mediaId);
   const initials = title
     .split(/\s+/)
@@ -36,6 +41,7 @@ export function PosterArtwork({
         src={imageUrl}
         alt={title}
         loading="lazy"
+        referrerPolicy="no-referrer"
         onError={() => setFailed(true)}
         className={`h-full w-full object-cover block ${className}`}
       />
@@ -61,7 +67,7 @@ export function PosterArtwork({
         style={{ background: 'linear-gradient(to top, rgba(6,7,10,0.6), transparent)' }}
       />
       {!episodeBadge && (
-        <span className="absolute inset-0 flex items-center justify-center font-editorial text-4xl sm:text-5xl font-bold text-white/15 tracking-tight pointer-events-none">
+        <span className="absolute inset-0 flex items-center justify-center font-bold text-3xl sm:text-4xl text-white/15 tracking-tighter pointer-events-none">
           {initials}
         </span>
       )}

@@ -106,7 +106,7 @@ export default function ImportPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-editorial text-3xl sm:text-4xl">Import History</h1>
+        <h1 className="text-3xl sm:text-4xl font-bold tracking-[-0.03em]">Import History</h1>
         <p className="text-xs sm:text-sm text-[var(--k-text-2)] mt-1">
           Bring your existing anime lists from AniList or MyAnimeList into Kiroku without starting over.
         </p>
@@ -115,9 +115,9 @@ export default function ImportPage() {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <form
           onSubmit={handleAniListPreview}
-          className="rounded-2xl bg-[var(--k-surface)] border border-[var(--k-border)] p-5 space-y-3"
+          className="rounded-[var(--k-radius)] bg-[var(--k-surface)] border border-[var(--k-border)] p-5 space-y-3"
         >
-          <div className="text-xs font-bold uppercase tracking-wider text-blue-400">
+          <div className="text-xs font-bold uppercase tracking-wider text-[var(--k-accent)]">
             AniList Username Sync
           </div>
           <div className="text-base font-semibold">Sync by Username</div>
@@ -136,14 +136,14 @@ export default function ImportPage() {
             <button
               type="submit"
               disabled={Boolean(busyLabel)}
-              className="px-3.5 py-2 rounded-lg bg-[var(--k-accent)] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
+              className="px-3.5 py-2 rounded-lg bg-[var(--k-accent-solid)] text-white text-xs font-semibold cursor-pointer disabled:opacity-60 hover:opacity-90"
             >
               Preview
             </button>
           </div>
         </form>
 
-        <div className="rounded-2xl bg-[var(--k-surface)] border border-[var(--k-border)] p-5 space-y-3">
+        <div className="rounded-[var(--k-radius)] bg-[var(--k-surface)] border border-[var(--k-border)] p-5 space-y-3">
           <div className="text-xs font-bold uppercase tracking-wider text-emerald-400">
             MyAnimeList XML
           </div>
@@ -165,13 +165,13 @@ export default function ImportPage() {
       </div>
 
       {(busyLabel || statusMessage) && (
-        <div className="rounded-xl bg-[var(--k-subtle)] border border-[var(--k-accent)]/50 px-4 py-3 text-xs font-medium text-[var(--k-accent-soft)]">
+        <div className="rounded-xl bg-[var(--k-accent-soft)] border border-[var(--k-accent)]/40 px-4 py-3 text-xs font-medium text-[var(--k-accent)]">
           {busyLabel ?? statusMessage}
         </div>
       )}
 
       {previewRows.length > 0 && (
-        <div className="rounded-2xl bg-[var(--k-surface)] border border-[var(--k-border)] overflow-hidden">
+        <div className="rounded-[var(--k-radius)] bg-[var(--k-surface)] border border-[var(--k-border)] overflow-hidden">
           <div className="p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--k-border)]">
             <div>
               <h2 className="text-base font-semibold">
@@ -193,7 +193,7 @@ export default function ImportPage() {
                 type="button"
                 disabled={committing || readyCount === 0}
                 onClick={() => void handleCommit()}
-                className="px-4 py-2 rounded-full bg-[var(--k-accent)] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                className="px-4 py-2 rounded-full bg-[var(--k-accent-solid)] text-white text-xs font-semibold cursor-pointer disabled:opacity-50 hover:opacity-90"
               >
                 {committing ? 'Importing...' : `Commit ${readyCount} Entries`}
               </button>

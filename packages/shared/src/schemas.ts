@@ -44,6 +44,7 @@ export const MediaItemSchema = z.object({
   synopsis: z.string().nullable(),
   posterUrl: z.string().nullable(),
   backdropUrl: z.string().nullable(),
+  accentColor: z.string().nullable().optional(),
   totalUnits: z.number().int().nonnegative().nullable(),
   runtimeMins: z.number().int().nonnegative().nullable(),
   genres: z.array(z.string()),

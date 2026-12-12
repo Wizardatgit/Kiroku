@@ -69,7 +69,7 @@ export default function LibraryPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="font-editorial text-3xl sm:text-4xl">My Anime Library</h1>
+        <h1 className="text-3xl sm:text-4xl font-bold tracking-[-0.03em]">My Anime Library</h1>
         <p className="text-xs sm:text-sm text-[var(--k-text-2)] mt-1 tabular-nums">
           {entries.length} tracked anime · click any title for its episode guide & details
         </p>
@@ -97,7 +97,7 @@ export default function LibraryPage() {
                   </span>
                 )}
                 <span>{meta ? meta.shortLabel : 'All'}</span>
-                <span className="text-[var(--k-accent-soft)] tabular-nums">
+                <span className="text-[var(--k-accent)] tabular-nums">
                   {statusCounts[key]}
                 </span>
               </button>
@@ -150,11 +150,11 @@ export default function LibraryPage() {
       </div>
 
       {filtered.length === 0 ? (
-        <div className="rounded-2xl bg-[var(--k-surface)] border border-[var(--k-border)] p-10 text-center text-sm text-[var(--k-text-2)]">
+        <div className="rounded-[var(--k-radius)] bg-[var(--k-surface)] border border-[var(--k-border)] p-10 text-center text-sm text-[var(--k-text-2)]">
           No entries match your current filter.
         </div>
       ) : viewMode === 'table' ? (
-        <div className="rounded-2xl bg-[var(--k-surface)] border border-[var(--k-border)] overflow-x-auto">
+        <div className="rounded-[var(--k-radius)] bg-[var(--k-surface)] border border-[var(--k-border)] overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-[var(--k-subtle)] text-[11px] uppercase tracking-wider text-[var(--k-text-3)] border-b border-[var(--k-border)]">
@@ -181,7 +181,7 @@ export default function LibraryPage() {
                       </Link>
                       {entry.isFavorite && <span className="text-rose-400 ml-1.5">♥</span>}
                     </td>
-                    <td className="py-3.5 px-4 text-xs font-bold uppercase text-[var(--k-accent-soft)] tabular-nums">
+                    <td className="py-3.5 px-4 text-xs font-bold uppercase text-[var(--k-accent)] tabular-nums">
                       {formatBadge}
                     </td>
                     <td className="py-3.5 px-4">
@@ -205,7 +205,7 @@ export default function LibraryPage() {
                         <button
                           type="button"
                           onClick={() => void incrementEntryProgress(media, 1)}
-                          className="px-3 py-1 rounded-full bg-[var(--k-accent)] text-white text-xs font-semibold cursor-pointer"
+                          className="px-3 py-1 rounded-full bg-[var(--k-accent-solid)] text-white text-xs font-semibold cursor-pointer hover:opacity-90"
                         >
                           +1 Ep
                         </button>
@@ -223,14 +223,24 @@ export default function LibraryPage() {
             const canStep = media.totalUnits == null || entry.progress < media.totalUnits;
             const statusMeta = STATUS_META[entry.status];
             const formatBadge = media.format ?? (media.releaseYear ? String(media.releaseYear) : null);
+            const hue = media.accentColor || 'var(--k-accent)';
             return (
-              <div key={entry.id} className="poster-hover flex flex-col gap-2">
-                <div className="relative aspect-[2/3] rounded-xl overflow-hidden border border-[var(--k-border)] bg-[var(--k-surface)]">
+              <div
+                key={entry.id}
+                style={{ '--hover-hue': hue } as React.CSSProperties}
+                className="m-grid-card flex flex-col gap-2"
+              >
+                <div className="relative aspect-[2/3] rounded-[var(--k-radius)] overflow-hidden border border-[var(--k-border)] bg-[var(--k-surface)]">
                   <Link href={toTitleHref(media.id)} className="block h-full w-full">
-                    <PosterArtwork mediaId={media.id} title={media.title} imageUrl={media.posterUrl} />
+                    <PosterArtwork
+                      mediaId={media.id}
+                      title={media.title}
+                      imageUrl={media.posterUrl}
+                      className="m-poster-img"
+                    />
                   </Link>
                   {formatBadge && (
-                    <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-black/75 text-[10px] font-bold uppercase text-blue-300 pointer-events-none tabular-nums">
+                    <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-black/75 text-[10px] font-bold uppercase text-white pointer-events-none tabular-nums">
                       {formatBadge}
                     </span>
                   )}
@@ -243,7 +253,7 @@ export default function LibraryPage() {
                     <button
                       type="button"
                       onClick={() => openQuickTrack(media, entry)}
-                      className="px-2.5 h-9 rounded-full bg-black/75 border border-white/15 text-white text-[11px] font-semibold cursor-pointer"
+                      className="px-2.5 h-9 rounded-full bg-black/75 backdrop-blur-sm border border-white/15 text-white text-[11px] font-semibold cursor-pointer hover:bg-black/90"
                     >
                       Edit
                     </button>
@@ -252,7 +262,7 @@ export default function LibraryPage() {
                         type="button"
                         onClick={() => void incrementEntryProgress(media, 1)}
                         aria-label={`Add one episode to ${media.title}`}
-                        className="w-9 h-9 rounded-full bg-[#3B6EF5] text-white text-xs font-bold shadow-lg cursor-pointer tabular-nums"
+                        className="w-9 h-9 rounded-full bg-[var(--k-accent-solid)] text-white text-xs font-bold shadow-lg cursor-pointer tabular-nums hover:opacity-90"
                       >
                         +1
                       </button>
@@ -261,7 +271,7 @@ export default function LibraryPage() {
                 </div>
                 <Link
                   href={toTitleHref(media.id)}
-                  className="text-xs sm:text-sm font-semibold line-clamp-1 text-[var(--k-text)] hover:underline"
+                  className="text-xs sm:text-sm font-semibold line-clamp-1 m-card-title"
                 >
                   {media.title}
                 </Link>

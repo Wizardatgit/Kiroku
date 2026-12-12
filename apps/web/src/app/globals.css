@@ -1,44 +1,50 @@
 @import "tailwindcss";
 
-:root {
-  color-scheme: dark light;
-  --k-bg: #0A0B0E;
-  --k-surface: #12141A;
-  --k-subtle: #1A1D26;
-  --k-glass: rgba(18, 20, 26, 0.78);
+:root,
+[data-theme="liquid"] {
+  color-scheme: dark;
+  --k-bg: #07090F;
+  --k-alt: #0E121D;
+  --k-surface: #121726;
+  --k-subtle: #161D2F;
+  --k-glass: rgba(14, 18, 29, 0.72);
   --k-glass-border: rgba(255, 255, 255, 0.11);
-  --k-text: #F3F4F6;
-  --k-text-2: #9BA1B0;
-  --k-text-3: #6F7688;
-  --k-border: #262A36;
-  --k-accent: #3B6EF5;
-  --k-accent-soft: #7AA2FF;
-  --k-heat-0: #1A1D26;
-  --k-heat-1: #1D3461;
-  --k-heat-2: #254E9B;
+  --k-border: rgba(226, 232, 240, 0.11);
+  --k-text: #F1F5F9;
+  --k-text-2: #9AA6BE;
+  --k-text-3: #66738E;
+  --k-accent: #5B8CFF;
+  --k-accent-solid: #3B6EF5;
+  --k-accent-soft: rgba(91, 140, 255, 0.16);
+  --k-heat-0: #161D2F;
+  --k-heat-1: #1E325D;
+  --k-heat-2: #294DA1;
   --k-heat-3: #3B6EF5;
   --k-heat-4: #7AA2FF;
+  --k-radius: 14px;
 }
 
-@media (prefers-color-scheme: light) {
-  :root {
-    --k-bg: #F7F7F5;
-    --k-surface: #FFFFFF;
-    --k-subtle: #ECECE8;
-    --k-glass: rgba(255, 255, 255, 0.84);
-    --k-glass-border: rgba(17, 19, 24, 0.1);
-    --k-text: #111318;
-    --k-text-2: #525866;
-    --k-text-3: #6E7585;
-    --k-border: #DFDFDA;
-    --k-accent: #2454D8;
-    --k-accent-soft: #2454D8;
-    --k-heat-0: #E8E8E3;
-    --k-heat-1: #C2D4FA;
-    --k-heat-2: #7EA5F8;
-    --k-heat-3: #3B6EF5;
-    --k-heat-4: #1E42B8;
-  }
+[data-theme="navy"] {
+  color-scheme: dark;
+  --k-bg: #0B1622;
+  --k-alt: #111F2E;
+  --k-surface: #151F2E;
+  --k-subtle: #1A283B;
+  --k-glass: rgba(17, 31, 46, 0.86);
+  --k-glass-border: rgba(159, 173, 189, 0.14);
+  --k-border: rgba(159, 173, 189, 0.14);
+  --k-text: #EDF1F5;
+  --k-text-2: #9FB0C4;
+  --k-text-3: #6D8096;
+  --k-accent: #3DB4F2;
+  --k-accent-solid: #2296D6;
+  --k-accent-soft: rgba(61, 180, 242, 0.16);
+  --k-heat-0: #1A283B;
+  --k-heat-1: #184261;
+  --k-heat-2: #1C6494;
+  --k-heat-3: #2296D6;
+  --k-heat-4: #3DB4F2;
+  --k-radius: 10px;
 }
 
 * {
@@ -51,25 +57,28 @@ body {
   padding: 0;
   background-color: var(--k-bg);
   color: var(--k-text);
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+  font-family: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
 .font-editorial {
-  font-family: var(--font-instrument-serif), "New York", Georgia, "Times New Roman", serif;
-  letter-spacing: -0.02em;
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-weight: 700;
+  letter-spacing: -0.03em;
 }
 
+.font-mono,
 .tabular-nums {
+  font-family: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
   font-variant-numeric: tabular-nums;
 }
 
 /* Liquid Glass: reserved strictly for floating chrome, modals, and toasts */
 .glass-chrome {
   background: var(--k-glass);
-  backdrop-filter: blur(22px) saturate(1.4);
-  -webkit-backdrop-filter: blur(22px) saturate(1.4);
+  backdrop-filter: blur(22px) saturate(1.45);
+  -webkit-backdrop-filter: blur(22px) saturate(1.45);
   border: 1px solid var(--k-glass-border);
 }
 
@@ -84,9 +93,9 @@ body {
 }
 
 .sticky-header-backdrop {
-  background: color-mix(in srgb, var(--k-bg) 92%, transparent);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: color-mix(in srgb, var(--k-bg) 88%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -106,6 +115,93 @@ body {
   transform: translateY(-3px);
 }
 
+/* Miruro.tv Poster Grid Card */
+.m-grid-card {
+  transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1), border-color 220ms ease;
+}
+
+.m-grid-card:hover {
+  transform: translateY(-5px);
+}
+
+.m-poster-img {
+  transition: transform 340ms cubic-bezier(0.2, 0.8, 0.2, 1), filter 260ms ease;
+}
+
+.m-grid-card:hover .m-poster-img {
+  filter: brightness(0.55);
+  transform: scale(1.03);
+}
+
+.m-hover-plus,
+.m-hover-play {
+  opacity: 0;
+  transition: opacity 200ms ease, transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.m-grid-card:hover .m-hover-plus,
+.m-grid-card:focus-within .m-hover-plus,
+.m-grid-card:hover .m-hover-play,
+.m-grid-card:focus-within .m-hover-play {
+  opacity: 1;
+}
+
+.m-card-title {
+  color: var(--k-text);
+  transition: color 200ms ease, text-shadow 200ms ease;
+}
+
+.m-grid-card:hover .m-card-title {
+  color: var(--hover-hue, var(--k-accent));
+  text-shadow: 0 0 18px color-mix(in srgb, var(--hover-hue, var(--k-accent)) 35%, transparent);
+}
+
+/* Miruro.tv Top Airing SideList Card */
+.m-side-card {
+  position: relative;
+  overflow: hidden;
+  transition: border-color 220ms ease, background-color 220ms ease;
+}
+
+.m-side-banner {
+  position: absolute;
+  inset: 0;
+  left: 24%;
+  pointer-events: none;
+  filter: grayscale(1) opacity(0.35);
+  mask-image: linear-gradient(-70deg, #000 10%, transparent 82%);
+  -webkit-mask-image: linear-gradient(-70deg, #000 10%, transparent 82%);
+  transition: filter 300ms ease, transform 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.m-side-card:hover .m-side-banner {
+  filter: grayscale(0) opacity(0.75);
+  transform: translateX(4px) scale(1.03);
+}
+
+.m-side-title {
+  color: var(--k-text);
+  transition: color 200ms ease;
+}
+
+.m-side-card:hover .m-side-title {
+  color: var(--side-hue, var(--k-accent));
+}
+
+/* Edge-faded Genre Strip */
+.genre-fade-mask {
+  mask-image: linear-gradient(90deg, transparent, #000 5% 95%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 5% 95%, transparent);
+}
+
+/* 3-Directional Hero Vignette */
+.hero-vignette {
+  background:
+    linear-gradient(to top, var(--k-bg) 4%, color-mix(in srgb, var(--k-bg) 74%, transparent) 38%, transparent 80%),
+    linear-gradient(to right, var(--k-bg) 6%, color-mix(in srgb, var(--k-bg) 82%, transparent) 38%, transparent 78%),
+    linear-gradient(to bottom, color-mix(in srgb, var(--k-bg) 52%, transparent) 0%, transparent 28%);
+}
+
 .ep-card .ep-hover {
   opacity: 0;
   transition: opacity 180ms ease;
@@ -118,10 +214,18 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .poster-hover,
+  .m-grid-card,
+  .m-poster-img,
+  .m-hover-plus,
+  .m-hover-play,
+  .m-side-banner,
   .ep-card .ep-hover {
     transition: none;
   }
-  .poster-hover:hover {
+  .poster-hover:hover,
+  .m-grid-card:hover,
+  .m-grid-card:hover .m-poster-img,
+  .m-side-card:hover .m-side-banner {
     transform: none;
   }
 }

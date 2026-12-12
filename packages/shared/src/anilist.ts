@@ -9,7 +9,7 @@ const ANILIST_MEDIA_FIELDS = `
   isAdult
   title { english romaji native }
   description(asHtml: false)
-  coverImage { extraLarge large }
+  coverImage { extraLarge large color }
   bannerImage
   episodes
   duration
@@ -32,7 +32,7 @@ interface RawAniListMedia {
   isAdult?: boolean | null;
   title?: { english?: string | null; romaji?: string | null; native?: string | null } | null;
   description?: string | null;
-  coverImage?: { extraLarge?: string | null; large?: string | null } | null;
+  coverImage?: { extraLarge?: string | null; large?: string | null; color?: string | null } | null;
   bannerImage?: string | null;
   episodes?: number | null;
   duration?: number | null;
@@ -99,6 +99,7 @@ export function normalizeAniListMedia(raw: RawAniListMedia): MediaItem {
     synopsis: cleanSynopsis(raw.description),
     posterUrl: raw.coverImage?.extraLarge ?? raw.coverImage?.large ?? null,
     backdropUrl: raw.bannerImage ?? null,
+    accentColor: raw.coverImage?.color ?? null,
     totalUnits: raw.episodes ?? null,
     runtimeMins: raw.duration ?? null,
     genres: (raw.genres ?? []).filter((g): g is string => Boolean(g)),
@@ -161,7 +162,7 @@ export async function getTrendingAndSeasonal(
     season?: AniListSeason;
     seasonYear?: number;
   } = {},
-): Promise<{ trending: MediaItem[]; seasonal: MediaItem[] }> {
+): Promise<{ trending: MediaItem[]; seasonal: MediaItem[]; topRated: MediaItem[] }> {
   const current = getCurrentAniListSeason();
   const season = options.season ?? current.season;
   const seasonYear = options.seasonYear ?? current.seasonYear;
@@ -178,12 +179,18 @@ export async function getTrendingAndSeasonal(
           ${ANILIST_MEDIA_FIELDS}
         }
       }
+      topRated: Page(page: $page, perPage: $perPage) {
+        media(type: ANIME, isAdult: false, sort: [SCORE_DESC, POPULARITY_DESC]) {
+          ${ANILIST_MEDIA_FIELDS}
+        }
+      }
     }
   `;
 
   const data = await anilistQuery<{
     trending?: { media?: RawAniListMedia[] };
     seasonal?: { media?: RawAniListMedia[] };
+    topRated?: { media?: RawAniListMedia[] };
   }>(
     gql,
     { page: options.page ?? 1, perPage: options.perPage ?? 16, season, seasonYear },
@@ -193,6 +200,7 @@ export async function getTrendingAndSeasonal(
   return {
     trending: (data.trending?.media ?? []).map(normalizeAniListMedia),
     seasonal: (data.seasonal?.media ?? []).map(normalizeAniListMedia),
+    topRated: (data.topRated?.media ?? []).map(normalizeAniListMedia),
   };
 }
 

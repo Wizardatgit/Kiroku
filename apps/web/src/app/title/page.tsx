@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
-import { FolderPlus, Check, Plus } from 'lucide-react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Check, FolderPlus, Plus } from 'lucide-react';
 import {
   getAnimeDetail,
   getAnimeEpisodesAndRecommendations,
@@ -17,14 +17,30 @@ import {
   DEMO_ANCHOR_MS,
   formatCountdown,
   formatRuntime,
-  parseTitleRouteParams,
+  parseTitleIdParam,
   STATUS_META,
   toTitleHref,
 } from '@/lib/status';
 import { PosterArtwork } from '@/components/PosterArtwork';
 
-export default function TitleDetailPage() {
-  const params = useParams<{ source: string; id: string }>();
+function TitleDetailFallback() {
+  return (
+    <div className="space-y-6 animate-pulse">
+      <div className="h-[380px] rounded-[22px] bg-[var(--k-surface)] border border-[var(--k-border)]" />
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div
+            key={i}
+            className="h-44 rounded-[var(--k-radius)] bg-[var(--k-surface)] border border-[var(--k-border)]"
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function TitleDetailInner() {
+  const searchParams = useSearchParams();
   const router = useRouter();
   const {
     mounted,
@@ -47,11 +63,8 @@ export default function TitleDetailPage() {
     if (mounted) setNowMs(Date.now());
   }, [mounted]);
 
-  const parsed = useMemo(
-    () => parseTitleRouteParams(params?.source ?? '', params?.id ?? ''),
-    [params?.id, params?.source],
-  );
-
+  const idParam = searchParams.get('id');
+  const parsed = useMemo(() => parseTitleIdParam(idParam), [idParam]);
   const cachedMedia = parsed ? mediaMap[parsed.mediaId] ?? null : null;
 
   const [fetchedMedia, setFetchedMedia] = useState<MediaItem | null>(null);
@@ -68,6 +81,14 @@ export default function TitleDetailPage() {
 
   const media = fetchedMedia ?? cachedMedia;
   const entry = parsed ? getEntryForMedia(parsed.mediaId) : undefined;
+
+  useEffect(() => {
+    setFetchedMedia(null);
+    setEpisodes([]);
+    setSelectedSeason(1);
+    setRatingOpen(false);
+    setCollectionsOpen(false);
+  }, [parsed?.mediaId]);
 
   useEffect(() => {
     if (!parsed) {
@@ -189,9 +210,12 @@ export default function TitleDetailPage() {
 
   if (!parsed) {
     return (
-      <div className="rounded-2xl bg-[var(--k-surface)] border border-[var(--k-border)] p-10 text-center space-y-3">
-        <h1 className="font-editorial text-3xl">Invalid Title URL</h1>
-        <Link href="/" className="text-sm text-[var(--k-accent-soft)] hover:underline">
+      <div className="rounded-[var(--k-radius)] bg-[var(--k-surface)] border border-[var(--k-border)] p-10 text-center space-y-3">
+        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Invalid Title URL</h1>
+        <p className="text-xs sm:text-sm text-[var(--k-text-2)]">
+          Missing or invalid anime identifier. Pick any show from Discover to view its guide.
+        </p>
+        <Link href="/" className="inline-block text-sm font-semibold text-[var(--k-accent)] hover:underline">
           Return to Discover →
         </Link>
       </div>
@@ -199,26 +223,17 @@ export default function TitleDetailPage() {
   }
 
   if (loading && !media) {
-    return (
-      <div className="space-y-6 animate-pulse">
-        <div className="h-[380px] rounded-3xl bg-[var(--k-surface)] border border-[var(--k-border)]" />
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="h-44 rounded-2xl bg-[var(--k-surface)] border border-[var(--k-border)]" />
-          ))}
-        </div>
-      </div>
-    );
+    return <TitleDetailFallback />;
   }
 
   if (!media) {
     return (
-      <div className="rounded-2xl bg-[var(--k-surface)] border border-[var(--k-border)] p-10 text-center space-y-3">
-        <h1 className="font-editorial text-3xl">Anime Not Found</h1>
+      <div className="rounded-[var(--k-radius)] bg-[var(--k-surface)] border border-[var(--k-border)] p-10 text-center space-y-3">
+        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Anime Not Found</h1>
         <p className="text-sm text-[var(--k-text-2)]">
           Could not load metadata for {parsed.mediaId} from AniList.
         </p>
-        <Link href="/" className="inline-block text-sm text-[var(--k-accent-soft)] hover:underline">
+        <Link href="/" className="inline-block text-sm font-semibold text-[var(--k-accent)] hover:underline">
           ← Back to Discover
         </Link>
       </div>
@@ -228,6 +243,7 @@ export default function TitleDetailPage() {
   const currentProgress = entry?.progress ?? 0;
   const statusInfo = STATUS_META[entry?.status ?? 'plan'];
   const countdown = formatCountdown(media.nextAiringAt, nowMs);
+  const heroHue = media.accentColor || 'var(--k-accent)';
 
   async function ensureEntryExists() {
     if (entry) return entry;
@@ -308,10 +324,10 @@ export default function TitleDetailPage() {
 
   return (
     <div className="space-y-8">
-      {/* Crunchyroll-style Full-Bleed Hero */}
-      <section className="relative rounded-3xl border border-[var(--k-border)] bg-[#0A0B0E]">
-        <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-3xl">
-          <div className="absolute inset-0 md:left-1/3">
+      {/* Miruro × Crunchyroll Full-Bleed Hero */}
+      <section className="relative rounded-[22px] border border-[var(--k-border)] bg-[var(--k-bg)]">
+        <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[22px]">
+          <div className="absolute inset-0 md:left-1/4">
             <PosterArtwork
               mediaId={media.id}
               title={media.title}
@@ -319,32 +335,39 @@ export default function TitleDetailPage() {
               landscape
             />
           </div>
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0A0B0E] via-[#0A0B0E]/75 to-[#0A0B0E]/20" />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#0A0B0E] via-[#0A0B0E]/85 to-transparent" />
+          <div className="absolute inset-0 hero-vignette" />
         </div>
 
         <div className="relative z-10 p-6 sm:p-10 space-y-5 text-white">
           <button
             type="button"
             onClick={() => router.back()}
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-semibold cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/15 text-xs font-semibold cursor-pointer"
           >
             ← Back
           </button>
 
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="px-2.5 py-0.5 rounded bg-white/15 font-bold uppercase tracking-wider text-blue-300">
+            <span className="px-2.5 py-0.5 rounded-full bg-white/15 backdrop-blur-md font-bold uppercase tracking-wider text-white">
               {media.format ?? 'Anime'}
             </span>
             {media.releaseYear && (
-              <span className="px-2 py-0.5 rounded bg-white/10 font-semibold text-slate-200 tabular-nums">
+              <span className="px-2.5 py-0.5 rounded-full bg-white/10 backdrop-blur-md font-semibold text-[var(--k-text)] tabular-nums">
                 {media.releaseYear}
               </span>
             )}
-            <span className="text-slate-300">{media.genres.join(' · ')}</span>
+            <span className="text-[var(--k-text-2)]">{media.genres.join(' · ')}</span>
           </div>
 
-          <h1 className="font-editorial text-3xl sm:text-5xl leading-none text-white max-w-3xl">
+          <h1
+            className="text-3xl sm:text-5xl font-bold tracking-[-0.03em] leading-[1.06] max-w-3xl"
+            style={{
+              backgroundImage: `linear-gradient(45deg, ${heroHue}, #ffffff)`,
+              WebkitBackgroundClip: 'text',
+              WebkitTextFillColor: 'transparent',
+              backgroundClip: 'text',
+            }}
+          >
             {media.title}
           </h1>
 
@@ -356,22 +379,22 @@ export default function TitleDetailPage() {
               className="inline-flex items-center gap-1.5 font-semibold text-amber-300 hover:underline cursor-pointer tabular-nums"
             >
               <span>★ {media.externalScore != null ? media.externalScore.toFixed(1) : '—'}</span>
-              <span className="text-slate-300 font-normal text-xs">Community ▾</span>
+              <span className="text-[var(--k-text-2)] font-normal text-xs">Community ▾</span>
             </button>
-            <span className="text-slate-500">·</span>
+            <span className="text-[var(--k-text-3)]">·</span>
             <button
               type="button"
               onClick={() => openQuickTrack(media, entry)}
-              className="text-xs sm:text-sm font-semibold text-blue-300 hover:underline cursor-pointer tabular-nums"
+              className="text-xs sm:text-sm font-semibold text-[var(--k-accent)] hover:underline cursor-pointer tabular-nums"
             >
               Your Rating: {entry?.score != null ? `★ ${entry.score.toFixed(1)} / 10` : 'Rate Now'}
             </button>
 
             {ratingOpen && (
-              <div className="absolute top-8 left-0 z-30 w-72 rounded-2xl bg-[#12141A] border border-white/15 p-4 shadow-2xl space-y-2.5">
+              <div className="glass-chrome absolute top-8 left-0 z-30 w-72 rounded-2xl p-4 shadow-2xl space-y-2.5">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-white">Rating Breakdown</span>
-                  <span className="text-slate-400 tabular-nums">ANILIST avg</span>
+                  <span className="font-semibold text-[var(--k-text)]">Rating Breakdown</span>
+                  <span className="text-[var(--k-text-3)] tabular-nums">ANILIST avg</span>
                 </div>
                 {[5, 4, 3, 2, 1].map((stars, idx) => {
                   const pct = ratingHistogram[idx] ?? 0;
@@ -379,9 +402,12 @@ export default function TitleDetailPage() {
                     <div key={stars} className="flex items-center gap-2 text-xs">
                       <span className="w-8 text-amber-300 tabular-nums">{stars}★</span>
                       <div className="flex-1 h-2 rounded-full bg-white/10 overflow-hidden">
-                        <div className="h-full rounded-full bg-[#3B6EF5]" style={{ width: `${pct}%` }} />
+                        <div
+                          className="h-full rounded-full bg-[var(--k-accent-solid)]"
+                          style={{ width: `${pct}%` }}
+                        />
                       </div>
-                      <span className="w-8 text-right text-slate-300 tabular-nums">{pct}%</span>
+                      <span className="w-8 text-right text-[var(--k-text-2)] tabular-nums">{pct}%</span>
                     </div>
                   );
                 })}
@@ -394,7 +420,7 @@ export default function TitleDetailPage() {
             <button
               type="button"
               onClick={() => void incrementEntryProgress(media, 1)}
-              className="px-5 py-2.5 rounded-full bg-[#3B6EF5] hover:bg-[#2F5FE0] text-white text-xs sm:text-sm font-semibold cursor-pointer tabular-nums"
+              className="px-5 py-2.5 rounded-full bg-[var(--k-accent-solid)] hover:opacity-90 text-white text-xs sm:text-sm font-semibold cursor-pointer tabular-nums transition shadow-lg"
             >
               +1 Episode (E{Math.min(media.totalUnits ?? currentProgress + 1, currentProgress + 1)} /{' '}
               {media.totalUnits ?? '?'})
@@ -403,7 +429,7 @@ export default function TitleDetailPage() {
             <button
               type="button"
               onClick={() => openQuickTrack(media, entry)}
-              className="px-4 py-2.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-xs sm:text-sm font-medium cursor-pointer"
+              className="px-4 py-2.5 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/15 text-xs sm:text-sm font-medium cursor-pointer transition"
               style={{ color: statusInfo.color }}
             >
               {statusInfo.icon} {entry ? statusInfo.label : 'Track Title'} ▾
@@ -412,7 +438,7 @@ export default function TitleDetailPage() {
             <button
               type="button"
               onClick={() => void toggleFavorite(media)}
-              className={`px-4 py-2.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-xs sm:text-sm font-medium cursor-pointer ${
+              className={`px-4 py-2.5 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/15 text-xs sm:text-sm font-medium cursor-pointer transition ${
                 entry?.isFavorite ? 'text-rose-400' : 'text-white'
               }`}
             >
@@ -424,9 +450,9 @@ export default function TitleDetailPage() {
                 type="button"
                 onClick={() => setCollectionsOpen((v) => !v)}
                 aria-expanded={collectionsOpen}
-                className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full border text-xs sm:text-sm font-medium cursor-pointer transition ${
+                className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full border backdrop-blur-md text-xs sm:text-sm font-medium cursor-pointer transition ${
                   memberCollectionIds.size > 0
-                    ? 'bg-[#3B6EF5]/20 border-[#3B6EF5]/60 text-blue-200'
+                    ? 'bg-[var(--k-accent-soft)] border-[var(--k-accent)]/60 text-white'
                     : 'bg-white/10 hover:bg-white/20 border-white/15 text-white'
                 }`}
               >
@@ -443,17 +469,17 @@ export default function TitleDetailPage() {
                     onClick={() => setCollectionsOpen(false)}
                     aria-hidden="true"
                   />
-                  <div className="absolute top-12 left-0 z-30 w-72 max-w-[calc(100vw-3rem)] rounded-2xl bg-[#12141A] border border-white/15 p-3.5 shadow-2xl space-y-2.5">
+                  <div className="glass-chrome absolute top-12 left-0 z-30 w-72 max-w-[calc(100vw-3rem)] rounded-2xl p-3.5 shadow-2xl space-y-2.5">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-white">Add to Collection</span>
-                      <span className="text-[11px] text-slate-400">
+                      <span className="font-semibold text-[var(--k-text)]">Add to Collection</span>
+                      <span className="text-[11px] text-[var(--k-text-3)]">
                         {entry ? 'Synced' : 'Auto-adds to Plan'}
                       </span>
                     </div>
 
                     <div className="max-h-44 overflow-y-auto space-y-1 pr-0.5">
                       {collections.length === 0 ? (
-                        <div className="py-2 text-xs text-slate-400">
+                        <div className="py-2 text-xs text-[var(--k-text-2)]">
                           No collections yet. Create one below.
                         </div>
                       ) : (
@@ -471,17 +497,17 @@ export default function TitleDetailPage() {
                                 <span
                                   className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 transition ${
                                     checked
-                                      ? 'bg-[#3B6EF5] border-[#3B6EF5] text-white'
+                                      ? 'bg-[var(--k-accent-solid)] border-[var(--k-accent-solid)] text-white'
                                       : 'border-white/30 bg-white/5'
                                   }`}
                                 >
                                   {checked && <Check className="w-3 h-3" aria-hidden="true" />}
                                 </span>
-                                <span className="text-xs font-medium text-white truncate">
+                                <span className="text-xs font-medium text-[var(--k-text)] truncate">
                                   {col.title}
                                 </span>
                               </div>
-                              <span className="text-[11px] text-slate-400 tabular-nums shrink-0">
+                              <span className="text-[11px] text-[var(--k-text-3)] tabular-nums shrink-0">
                                 {col.items?.length ?? 0}
                               </span>
                             </button>
@@ -492,7 +518,7 @@ export default function TitleDetailPage() {
 
                     <form
                       onSubmit={(e) => void handleCreateCollectionInPopover(e)}
-                      className="flex items-center gap-1.5 pt-2 border-t border-white/10"
+                      className="flex items-center gap-1.5 pt-2 border-t border-[var(--k-border)]"
                     >
                       <input
                         type="text"
@@ -500,13 +526,13 @@ export default function TitleDetailPage() {
                         onChange={(e) => setNewCollectionTitle(e.target.value)}
                         placeholder="+ New collection"
                         maxLength={60}
-                        className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-white/5 border border-white/15 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-[#3B6EF5]"
+                        className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[var(--k-bg)] border border-[var(--k-border)] text-xs text-[var(--k-text)] placeholder:text-[var(--k-text-3)] focus:outline-none focus:border-[var(--k-accent)]"
                       />
                       <button
                         type="submit"
                         disabled={collectionBusy || !newCollectionTitle.trim()}
                         aria-label="Create collection"
-                        className="px-2.5 py-1.5 rounded-lg bg-[#3B6EF5] text-white text-xs font-semibold cursor-pointer disabled:opacity-50 inline-flex items-center gap-1"
+                        className="px-2.5 py-1.5 rounded-lg bg-[var(--k-accent-solid)] text-white text-xs font-semibold cursor-pointer disabled:opacity-50 inline-flex items-center gap-1"
                       >
                         <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                         Add
@@ -520,7 +546,7 @@ export default function TitleDetailPage() {
             <button
               type="button"
               onClick={() => void handleShare()}
-              className="px-4 py-2.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-xs sm:text-sm font-medium cursor-pointer"
+              className="px-4 py-2.5 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/15 text-xs sm:text-sm font-medium cursor-pointer transition"
             >
               Share
             </button>
@@ -530,7 +556,7 @@ export default function TitleDetailPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-3 border-t border-white/10">
             <div className="space-y-2">
               <p
-                className={`text-xs sm:text-sm text-slate-300 leading-relaxed ${
+                className={`text-xs sm:text-sm text-[var(--k-text-2)] leading-relaxed ${
                   detailsExpanded ? '' : 'line-clamp-2'
                 }`}
               >
@@ -539,23 +565,23 @@ export default function TitleDetailPage() {
               <button
                 type="button"
                 onClick={() => setDetailsExpanded((v) => !v)}
-                className="text-xs font-bold uppercase tracking-wider text-blue-400 hover:underline cursor-pointer"
+                className="text-xs font-bold uppercase tracking-wider text-[var(--k-accent)] hover:underline cursor-pointer"
               >
                 {detailsExpanded ? 'Fewer Details ▴' : 'More Details ▾'}
               </button>
             </div>
 
-            <div className="text-xs space-y-1.5 text-slate-300">
+            <div className="text-xs space-y-1.5 text-[var(--k-text-2)]">
               <div>
-                <span className="text-slate-400">Studio:</span>{' '}
+                <span className="text-[var(--k-text-3)]">Studio:</span>{' '}
                 {media.studiosOrNetworks?.join(', ') || '—'}
               </div>
               <div>
-                <span className="text-slate-400">Runtime:</span>{' '}
+                <span className="text-[var(--k-text-3)]">Runtime:</span>{' '}
                 {formatRuntime(media.runtimeMins)} per ep
               </div>
               <div>
-                <span className="text-slate-400">Status:</span> {media.airingStatus ?? '—'}
+                <span className="text-[var(--k-text-3)]">Status:</span> {media.airingStatus ?? '—'}
               </div>
               {countdown && (
                 <div className="text-emerald-300 font-semibold tabular-nums">
@@ -563,9 +589,9 @@ export default function TitleDetailPage() {
                 </div>
               )}
               {detailsExpanded && (
-                <div className="pt-1 text-slate-400">
+                <div className="pt-1 text-[var(--k-text-3)]">
                   Personal Notes:{' '}
-                  <span className="text-white">
+                  <span className="text-[var(--k-text)]">
                     {entry?.notes || 'None yet — click status or rating to add.'}
                   </span>
                 </div>
@@ -595,14 +621,14 @@ export default function TitleDetailPage() {
             <button
               type="button"
               onClick={() => setSortOrder((s) => (s === 'oldest' ? 'newest' : 'oldest'))}
-              className="px-3.5 py-2 rounded-xl text-xs font-medium bg-[var(--k-surface)] border border-[var(--k-border)] text-[var(--k-text-2)] cursor-pointer"
+              className="px-3.5 py-2 rounded-xl text-xs font-medium bg-[var(--k-surface)] border border-[var(--k-border)] text-[var(--k-text-2)] hover:text-[var(--k-text)] cursor-pointer transition"
             >
               Sort: {sortOrder === 'oldest' ? 'Oldest First' : 'Newest First'}
             </button>
             <button
               type="button"
               onClick={() => void markSeasonAsWatched(media, seasons, selectedSeason)}
-              className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--k-subtle)] border border-[var(--k-border)] text-[var(--k-accent-soft)] hover:border-[var(--k-accent)] cursor-pointer"
+              className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--k-subtle)] border border-[var(--k-border)] text-[var(--k-accent)] hover:border-[var(--k-accent)] cursor-pointer transition"
             >
               ✓ Mark Season as Watched
             </button>
@@ -617,7 +643,7 @@ export default function TitleDetailPage() {
                 key={ep.id}
                 type="button"
                 onClick={() => void toggleEpisodeWatched(trackProgress)}
-                className="ep-card group text-left cursor-pointer rounded-2xl bg-[var(--k-surface)] border border-[var(--k-border)] overflow-hidden flex flex-col"
+                className="ep-card group text-left cursor-pointer rounded-[var(--k-radius)] bg-[var(--k-surface)] border border-[var(--k-border)] hover:border-[var(--k-accent)]/50 overflow-hidden flex flex-col transition"
               >
                 <div className="relative aspect-video w-full overflow-hidden">
                   <PosterArtwork
@@ -638,14 +664,14 @@ export default function TitleDetailPage() {
                     {ep.runtimeMins ? `${ep.runtimeMins}m` : '24m'}
                   </span>
 
-                  <div className="ep-hover z-10 absolute inset-0 bg-[#0A0B0E]/95 p-3.5 flex flex-col justify-between">
-                    <div className="text-[11px] text-slate-400 tabular-nums">
+                  <div className="ep-hover z-10 absolute inset-0 bg-[var(--k-bg)]/95 p-3.5 flex flex-col justify-between">
+                    <div className="text-[11px] text-[var(--k-text-2)] tabular-nums">
                       {ep.airDate ? `Aired ${ep.airDate}` : `Episode ${ep.episodeNumber}`}
                     </div>
-                    <p className="text-xs text-slate-200 line-clamp-3 leading-relaxed">
+                    <p className="text-xs text-[var(--k-text)] line-clamp-3 leading-relaxed">
                       {ep.synopsis || `Episode ${ep.episodeNumber} of ${media.title}.`}
                     </p>
-                    <div className="text-xs font-bold text-blue-400">
+                    <div className="text-xs font-bold text-[var(--k-accent)]">
                       {watched ? '✓ Click to unmark' : 'Click to mark watched'}
                     </div>
                   </div>
@@ -666,7 +692,7 @@ export default function TitleDetailPage() {
                     </span>
                     <span
                       className={`font-semibold ${
-                        watched ? 'text-emerald-400' : 'text-[var(--k-accent-soft)]'
+                        watched ? 'text-emerald-400' : 'text-[var(--k-accent)]'
                       }`}
                     >
                       {watched ? 'Watched ✓' : 'Mark Watched'}
@@ -682,21 +708,28 @@ export default function TitleDetailPage() {
       {/* More Like This Rail (2:3 Portraits) */}
       {recommendations.length > 0 && (
         <section>
-          <h2 className="text-lg font-semibold tracking-tight mb-3.5">More Like This</h2>
+          <h2 className="text-lg font-bold tracking-tight mb-3.5">More Like This</h2>
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-4">
             {recommendations.slice(0, 6).map((rel) => {
               const relEntry = getEntryForMedia(rel.id);
               const relScore = relEntry?.score ?? rel.externalScore;
+              const hue = rel.accentColor || 'var(--k-accent)';
               return (
                 <Link
                   key={rel.id}
                   href={toTitleHref(rel.id)}
-                  className="poster-hover flex flex-col gap-2"
+                  style={{ '--hover-hue': hue } as React.CSSProperties}
+                  className="m-grid-card flex flex-col gap-2"
                 >
-                  <div className="relative aspect-[2/3] rounded-xl overflow-hidden border border-[var(--k-border)] bg-[var(--k-surface)]">
-                    <PosterArtwork mediaId={rel.id} title={rel.title} imageUrl={rel.posterUrl} />
+                  <div className="relative aspect-[2/3] rounded-[var(--k-radius)] overflow-hidden border border-[var(--k-border)] bg-[var(--k-surface)]">
+                    <PosterArtwork
+                      mediaId={rel.id}
+                      title={rel.title}
+                      imageUrl={rel.posterUrl}
+                      className="m-poster-img"
+                    />
                     {(rel.format || rel.releaseYear) && (
-                      <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-black/75 text-[10px] font-bold uppercase text-blue-300 tabular-nums">
+                      <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-black/75 text-[10px] font-bold uppercase text-white tabular-nums">
                         {rel.format ?? rel.releaseYear}
                       </span>
                     )}
@@ -706,7 +739,7 @@ export default function TitleDetailPage() {
                       </span>
                     )}
                   </div>
-                  <div className="text-xs sm:text-sm font-semibold line-clamp-1 text-[var(--k-text)]">
+                  <div className="text-xs sm:text-sm font-semibold line-clamp-1 m-card-title">
                     {rel.title}
                   </div>
                   <div className="text-xs text-[var(--k-text-2)] tabular-nums">
@@ -721,5 +754,13 @@ export default function TitleDetailPage() {
         </section>
       )}
     </div>
+  );
+}
+
+export default function TitleDetailPage() {
+  return (
+    <Suspense fallback={<TitleDetailFallback />}>
+      <TitleDetailInner />
+    </Suspense>
   );
 }

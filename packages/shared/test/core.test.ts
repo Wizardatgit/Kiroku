@@ -332,7 +332,7 @@ test('AniList client and export parser normalize anime search, schedule, detail,
     isAdult: false,
     title: { english: 'Frieren', romaji: 'Sousou no Frieren' },
     description: 'After a <b>10-year</b> quest.<br>New journey.',
-    coverImage: { extraLarge: 'https://img.test/frieren.jpg' },
+    coverImage: { extraLarge: 'https://img.test/frieren.jpg', color: '#e4a15d' },
     bannerImage: 'https://img.test/frieren-banner.jpg',
     episodes: 28,
     duration: 24,
@@ -351,7 +351,16 @@ test('AniList client and export parser normalize anime search, schedule, detail,
       return { data: { Page: { media: [sampleMedia] } } };
     }
     if (body.query.includes('query TrendingAndSeasonal')) {
-      return { data: { trending: { media: [sampleMedia] }, seasonal: { media: [sampleMedia] } } };
+      assert.ok(body.query.includes('topRated: Page'));
+      assert.ok(body.query.includes('SCORE_DESC'));
+      assert.ok(body.query.includes('color'));
+      return {
+        data: {
+          trending: { media: [sampleMedia] },
+          seasonal: { media: [sampleMedia] },
+          topRated: { media: [sampleMedia, { ...sampleMedia, id: 1, coverImage: { large: 'x' } }] },
+        },
+      };
     }
     if (body.query.includes('query AiringSchedule')) {
       return {
@@ -417,9 +426,13 @@ test('AniList client and export parser normalize anime search, schedule, detail,
   assert.equal(searched[0].synopsis, 'After a 10-year quest.\nNew journey.');
   assert.equal(searched[0].externalScore, 9.3);
 
-  const { trending, seasonal } = await getTrendingAndSeasonal({ fetchImpl });
+  const { trending, seasonal, topRated } = await getTrendingAndSeasonal({ fetchImpl });
   assert.equal(trending.length, 1);
   assert.equal(seasonal.length, 1);
+  assert.equal(trending[0].accentColor, '#e4a15d');
+  assert.equal(topRated.length, 2);
+  assert.equal(topRated[0].accentColor, '#e4a15d');
+  assert.equal(topRated[1].accentColor, null);
 
   const airing = await getAiringSchedule({ fetchImpl });
   assert.equal(airing.length, 1);

@@ -7,7 +7,7 @@ export function ActivityHeatmap({ heatmap }: { heatmap: ActivityHeatmapData }) {
   const [hovered, setHovered] = useState<HeatmapDay | null>(null);
 
   return (
-    <div className="rounded-2xl bg-[var(--k-surface)] border border-[var(--k-border)] p-4 sm:p-6 space-y-3">
+    <div className="rounded-[var(--k-radius)] bg-[var(--k-surface)] border border-[var(--k-border)] p-4 sm:p-6 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-sm sm:text-base font-semibold">52-Week Activity Heatmap</h2>

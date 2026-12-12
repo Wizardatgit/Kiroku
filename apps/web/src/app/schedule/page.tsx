@@ -124,7 +124,7 @@ export default function SchedulePage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-editorial text-3xl sm:text-4xl">Airing Schedule</h1>
+          <h1 className="text-3xl sm:text-4xl font-bold tracking-[-0.03em]">Airing Schedule</h1>
           <p className="text-xs sm:text-sm text-[var(--k-text-2)] mt-1">
             Live AniList & tracked episode countdowns in your local timezone
           </p>
@@ -135,7 +135,7 @@ export default function SchedulePage() {
           onClick={() => setOnlyWatching((v) => !v)}
           className={`px-4 py-2 rounded-full text-xs font-semibold border cursor-pointer transition ${
             onlyWatching
-              ? 'bg-[var(--k-accent)] text-white border-transparent'
+              ? 'bg-[var(--k-accent-solid)] text-white border-transparent'
               : 'bg-[var(--k-surface)] border-[var(--k-border)] text-[var(--k-text-2)]'
           }`}
         >
@@ -144,7 +144,7 @@ export default function SchedulePage() {
       </div>
 
       {groupedDays.length === 0 ? (
-        <div className="rounded-2xl bg-[var(--k-surface)] border border-[var(--k-border)] p-10 text-center space-y-2">
+        <div className="rounded-[var(--k-radius)] bg-[var(--k-surface)] border border-[var(--k-border)] p-10 text-center space-y-2">
           <div className="text-sm text-[var(--k-text-2)]">
             No upcoming episodes for your currently watching shows.
           </div>
@@ -152,7 +152,7 @@ export default function SchedulePage() {
             <button
               type="button"
               onClick={() => setOnlyWatching(false)}
-              className="text-xs font-semibold text-[var(--k-accent-soft)] hover:underline cursor-pointer"
+              className="text-xs font-semibold text-[var(--k-accent)] hover:underline cursor-pointer"
             >
               Show all live AniList airing releases →
             </button>
@@ -163,7 +163,7 @@ export default function SchedulePage() {
           {groupedDays.map(([dayKey, group]) => (
             <div
               key={dayKey}
-              className="rounded-2xl bg-[var(--k-surface)] border border-[var(--k-border)] p-4 space-y-3"
+              className="rounded-[var(--k-radius)] bg-[var(--k-surface)] border border-[var(--k-border)] p-4 space-y-3"
             >
               <div className="flex items-center justify-between border-b border-[var(--k-border)] pb-2.5">
                 <span className="font-semibold text-sm">{group.dayLabel}</span>
@@ -176,7 +176,7 @@ export default function SchedulePage() {
                 {group.items.map((slot) => (
                   <div
                     key={`${slot.mediaId}-${slot.episode}`}
-                    className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-[var(--k-subtle)]/60 hover:bg-[var(--k-subtle)] transition"
+                    className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-[var(--k-alt)] border border-[var(--k-border)] hover:border-[var(--k-accent)]/50 transition"
                   >
                     <Link
                       href={toTitleHref(slot.mediaId)}
@@ -193,9 +193,15 @@ export default function SchedulePage() {
                         <div className="text-sm font-semibold truncate text-[var(--k-text)]">
                           {slot.title}
                         </div>
-                        <div className="text-xs text-[var(--k-accent-soft)] tabular-nums mt-0.5">
-                          Ep {slot.episode} · {slot.localTimeLabel} (
-                          {formatCountdown(slot.airingAt, nowMs)})
+                        <div className="flex items-center gap-1.5 text-xs text-[var(--k-accent)] tabular-nums mt-0.5">
+                          <span
+                            aria-hidden="true"
+                            className="w-1.5 h-1.5 rounded-full bg-[#aaff00] shadow-[0_0_6px_#aaff00] shrink-0"
+                          />
+                          <span>
+                            Ep {slot.episode} · {slot.localTimeLabel} (
+                            {formatCountdown(slot.airingAt, nowMs)})
+                          </span>
                         </div>
                       </div>
                     </Link>
@@ -205,7 +211,7 @@ export default function SchedulePage() {
                         type="button"
                         onClick={() => void incrementEntryProgress(slot.media!, 1)}
                         aria-label={`Add one episode to ${slot.title}`}
-                        className="shrink-0 w-10 h-10 rounded-full bg-[var(--k-accent)] text-white text-xs font-bold cursor-pointer tabular-nums"
+                        className="shrink-0 w-10 h-10 rounded-full bg-[var(--k-accent-solid)] text-white text-xs font-bold cursor-pointer tabular-nums hover:opacity-90"
                       >
                         +1
                       </button>
