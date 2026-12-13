@@ -2,10 +2,16 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ChevronRight, Play, Plus, Star } from 'lucide-react';
+import { CalendarClock, Check, Plus, SlidersHorizontal, Sparkles, Star } from 'lucide-react';
 import type { MediaItem } from '@kiroku/shared';
 import { useKiroku } from '@/lib/store';
-import { DEMO_ANCHOR_MS, formatCountdown, STATUS_META, toTitleHref } from '@/lib/status';
+import {
+  DEMO_ANCHOR_MS,
+  formatCountdown,
+  STATUS_META,
+  toProfileHref,
+  toTitleHref,
+} from '@/lib/status';
 import { PosterArtwork } from '@/components/PosterArtwork';
 
 type CatalogTab = 'trending' | 'seasonal' | 'topRated';
@@ -39,8 +45,11 @@ function dedupeMedia(items: MediaItem[]): MediaItem[] {
 export default function DiscoverPage() {
   const {
     mounted,
+    profile,
     entries,
     mediaMap,
+    stats,
+    heatmap,
     trendingAnime,
     seasonalAnime,
     topRatedAnime,
@@ -60,28 +69,6 @@ export default function DiscoverPage() {
     if (mounted) setNowMs(Date.now());
   }, [mounted]);
 
-  const heroItems = useMemo<MediaItem[]>(() => {
-    const liveWithArtwork = dedupeMedia(trendingAnime).filter((m) =>
-      Boolean(m.backdropUrl || m.posterUrl),
-    );
-    if (liveWithArtwork.length >= 3) {
-      return liveWithArtwork.slice(0, 3);
-    }
-    const preferredIds = ['anilist:176496', 'anilist:154587', 'anilist:161645'];
-    const seeded = preferredIds
-      .map((id) => mediaMap[id])
-      .filter((m): m is MediaItem => Boolean(m));
-    const fallbackPool = dedupeMedia([...liveWithArtwork, ...seeded, ...Object.values(mediaMap)]).filter(
-      (m) => Boolean(m.backdropUrl || m.posterUrl),
-    );
-    if (fallbackPool.length > 0) return fallbackPool.slice(0, 3);
-    return Object.values(mediaMap).slice(0, 3);
-  }, [mediaMap, trendingAnime]);
-
-  const activeHero = heroItems[heroIdx % Math.max(1, heroItems.length)] ?? heroItems[0];
-  const heroEntry = activeHero ? getEntryForMedia(activeHero.id) : undefined;
-  const heroHue = activeHero?.accentColor || 'var(--k-accent)';
-
   const continueWatching = useMemo(
     () =>
       entries
@@ -91,6 +78,83 @@ export default function DiscoverPage() {
     [entries, mediaMap],
   );
 
+  // Command-Center Hero prioritizes up to 2 Up-Next watching titles + live trending
+  const heroItems = useMemo<MediaItem[]>(() => {
+    const watchingMedia = continueWatching
+      .map((x) => x.media)
+      .filter((m) => Boolean(m.backdropUrl || m.posterUrl))
+      .slice(0, 2);
+
+    const liveTrending = dedupeMedia(trendingAnime).filter((m) =>
+      Boolean(m.backdropUrl || m.posterUrl),
+    );
+
+    const combined = dedupeMedia([...watchingMedia, ...liveTrending, ...Object.values(mediaMap)]);
+    const withArt = combined.filter((m) => Boolean(m.backdropUrl || m.posterUrl));
+    if (withArt.length >= 3) return withArt.slice(0, 3);
+    return combined.slice(0, 3);
+  }, [continueWatching, mediaMap, trendingAnime]);
+
+  const activeHero = heroItems[heroIdx % Math.max(1, heroItems.length)] ?? heroItems[0];
+  const heroEntry = activeHero ? getEntryForMedia(activeHero.id) : undefined;
+  const heroHue = activeHero?.accentColor || 'var(--k-accent)';
+  const heroTotal = activeHero?.totalUnits ?? Math.max(1, heroEntry?.progress ?? 1);
+  const heroPct = heroEntry ? Math.min(100, Math.round((heroEntry.progress / heroTotal) * 100)) : 0;
+
+  // Mini 14-day Taste Pulse bars
+  const last14Days = useMemo(() => heatmap.weeks.flat().slice(-14), [heatmap.weeks]);
+  const maxDayEps = Math.max(1, ...last14Days.map((d) => d.episodes));
+  const last14TotalEps = last14Days.reduce((sum, d) => sum + d.episodes, 0);
+
+  // Upcoming Airing Timeline (tracked shows first, max 5 crisp rows)
+  const airingTimeline = useMemo(() => {
+    const trackedIds = new Set(entries.map((e) => e.mediaId));
+    const slots: Array<{
+      mediaId: string;
+      title: string;
+      episode: number | null;
+      airingAt: string | null;
+      isTracked: boolean;
+    }> = [];
+    const seen = new Set<string>();
+
+    for (const s of airingSchedule) {
+      if (seen.has(s.mediaId)) continue;
+      seen.add(s.mediaId);
+      slots.push({
+        mediaId: s.mediaId,
+        title: s.title,
+        episode: s.episode,
+        airingAt: s.airingAt,
+        isTracked: trackedIds.has(s.mediaId),
+      });
+    }
+
+    const releasingFallback = dedupeMedia([
+      ...continueWatching.map((x) => x.media),
+      ...trendingAnime,
+      ...seasonalAnime,
+      ...Object.values(mediaMap),
+    ]).filter((m) => Boolean(m.nextAiringAt || m.airingStatus === 'RELEASING'));
+
+    for (const m of releasingFallback) {
+      if (seen.has(m.id)) continue;
+      seen.add(m.id);
+      slots.push({
+        mediaId: m.id,
+        title: m.title,
+        episode: m.nextAiringEp ?? null,
+        airingAt: m.nextAiringAt ?? null,
+        isTracked: trackedIds.has(m.id),
+      });
+    }
+
+    return slots
+      .sort((a, b) => Number(b.isTracked) - Number(a.isTracked))
+      .slice(0, 5);
+  }, [airingSchedule, continueWatching, entries, mediaMap, seasonalAnime, trendingAnime]);
+
+  // Catalog Shelf (full-width tracker grid, strictly deduplicated)
   const trendingCatalog = useMemo(() => {
     const source = trendingAnime.length > 0 ? trendingAnime : Object.values(mediaMap);
     return dedupeMedia(source);
@@ -144,110 +208,84 @@ export default function DiscoverPage() {
     return genreFiltered.slice(0, 12);
   }, [activeTab, seasonalCatalog, selectedGenre, topRatedCatalog, trendingCatalog]);
 
-  const topAiringSideList = useMemo(() => {
-    const trackedIds = new Set(entries.map((e) => e.mediaId));
-    const list: Array<{
-      mediaId: string;
-      title: string;
-      episode: number | null;
-      airingAt: string | null;
-      bannerUrl: string | null;
-      accentColor: string | null;
-      score: number | null;
-      format: string | null;
-      isTracked: boolean;
-    }> = [];
-    const seen = new Set<string>();
-
-    for (const slot of airingSchedule) {
-      if (seen.has(slot.mediaId)) continue;
-      seen.add(slot.mediaId);
-      const cached = mediaMap[slot.mediaId];
-      list.push({
-        mediaId: slot.mediaId,
-        title: slot.title,
-        episode: slot.episode,
-        airingAt: slot.airingAt,
-        bannerUrl: cached?.backdropUrl ?? cached?.posterUrl ?? slot.posterUrl,
-        accentColor: cached?.accentColor ?? null,
-        score: cached?.externalScore ?? null,
-        format: cached?.format ?? 'TV',
-        isTracked: trackedIds.has(slot.mediaId),
-      });
-    }
-
-    const fallbackReleasing = dedupeMedia([
-      ...continueWatching.filter((x) => x.media.nextAiringAt || x.media.airingStatus === 'RELEASING').map((x) => x.media),
-      ...trendingAnime.filter((m) => m.airingStatus === 'RELEASING' || Boolean(m.nextAiringAt)),
-      ...seasonalAnime.filter((m) => m.airingStatus === 'RELEASING' || Boolean(m.nextAiringAt)),
-      ...Object.values(mediaMap).filter((m) => m.airingStatus === 'RELEASING' || Boolean(m.nextAiringAt)),
-    ]);
-
-    for (const media of fallbackReleasing) {
-      if (seen.has(media.id)) continue;
-      seen.add(media.id);
-      list.push({
-        mediaId: media.id,
-        title: media.title,
-        episode: media.nextAiringEp ?? null,
-        airingAt: media.nextAiringAt ?? null,
-        bannerUrl: media.backdropUrl ?? media.posterUrl,
-        accentColor: media.accentColor ?? null,
-        score: media.externalScore ?? null,
-        format: media.format ?? 'TV',
-        isTracked: trackedIds.has(media.id),
-      });
-    }
-
-    return list.slice(0, 8);
-  }, [airingSchedule, continueWatching, entries, mediaMap, seasonalAnime, trendingAnime]);
-
   return (
-    <div className="space-y-8">
-      {/* Miruro × Liquid Cinema Hero Spotlight */}
-      {activeHero && (
-        <section className="relative overflow-hidden rounded-[22px] border border-[var(--k-border)] min-h-[370px] sm:min-h-[430px] flex items-end bg-[var(--k-bg)]">
-          <div className="absolute inset-0">
-            <PosterArtwork
-              mediaId={activeHero.id}
-              title={activeHero.title}
-              imageUrl={activeHero.backdropUrl ?? activeHero.posterUrl}
-              landscape
-            />
-          </div>
-          <div className="absolute inset-0 hero-vignette" />
+    <div className="space-y-9">
+      {/* 1. Command-Center Bento: Left Spotlight/Up-Next Hero + Right Taste Pulse & Airing Timeline */}
+      <section
+        aria-label="Watch Command Center"
+        className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch"
+      >
+        {/* Left 8 cols: Up Next / Spotlight Hero */}
+        {activeHero && (
+          <div className="lg:col-span-8 relative overflow-hidden rounded-[20px] border border-[var(--k-border)] min-h-[370px] sm:min-h-[420px] flex flex-col justify-between bg-[var(--k-bg)]">
+            <div className="absolute inset-0">
+              <PosterArtwork
+                mediaId={activeHero.id}
+                title={activeHero.title}
+                imageUrl={activeHero.backdropUrl ?? activeHero.posterUrl}
+                landscape
+              />
+            </div>
+            <div className="absolute inset-0 hero-vignette" />
 
-          <div className="relative z-10 w-full p-6 sm:p-10 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-            <div className="max-w-2xl space-y-3.5">
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="px-2.5 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/15 font-bold uppercase tracking-wider text-white">
-                  {activeHero.format ?? 'TV'}
+            {/* Top Hero Bar: Tracker Context + Slide Switcher */}
+            <div className="relative z-10 p-5 sm:p-7 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
+                <span
+                  className={`px-2.5 py-1 rounded-full border backdrop-blur-md font-semibold uppercase tracking-wider ${
+                    heroEntry?.status === 'watching'
+                      ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300'
+                      : 'bg-white/10 border-white/15 text-white'
+                  }`}
+                >
+                  {heroEntry?.status === 'watching' ? 'Up Next · Watching' : 'Spotlight'}
                 </span>
-                {activeHero.totalUnits != null && (
-                  <span className="px-2.5 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/15 font-semibold text-[var(--k-text)] tabular-nums">
-                    {activeHero.totalUnits} EP
-                  </span>
-                )}
+                <span className="px-2.5 py-1 rounded-full bg-black/45 backdrop-blur-md border border-white/10 text-[var(--k-text-2)]">
+                  {activeHero.format ?? 'TV'}
+                  {activeHero.totalUnits ? ` · ${activeHero.totalUnits} EP` : ''}
+                </span>
                 {(heroEntry?.score ?? activeHero.externalScore) != null && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-amber-300 font-semibold tabular-nums">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/45 backdrop-blur-md border border-white/10 text-amber-300 font-semibold">
                     <Star className="w-3 h-3 fill-amber-300 text-amber-300" aria-hidden="true" />
                     {(heroEntry?.score ?? activeHero.externalScore)?.toFixed(1)}
                   </span>
                 )}
-                {activeHero.runtimeMins != null && (
-                  <span className="px-2.5 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-[var(--k-text-2)] tabular-nums">
-                    {activeHero.runtimeMins}m
-                  </span>
-                )}
-                {isDemoMode && (
-                  <span className="px-2.5 py-1 rounded-full bg-[var(--k-accent-soft)] border border-[var(--k-accent)]/30 text-[11px] font-medium text-[var(--k-accent)]">
-                    Live AniList
-                  </span>
-                )}
               </div>
 
+              <div className="flex items-center gap-1.5">
+                {heroItems.map((item, idx) => {
+                  const active = idx === heroIdx % heroItems.length;
+                  const num = String(idx + 1).padStart(2, '0');
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setHeroIdx(idx)}
+                      aria-label={`Spotlight ${num}: ${item.title}`}
+                      className={`px-2.5 py-1 rounded-full text-xs font-mono font-semibold transition cursor-pointer ${
+                        active
+                          ? 'bg-white text-[#07090F] shadow-sm'
+                          : 'bg-black/45 backdrop-blur-md text-[var(--k-text-2)] border border-white/15 hover:text-white'
+                      }`}
+                    >
+                      {num}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Bottom Hero Content */}
+            <div className="relative z-10 p-5 sm:p-8 pt-0 space-y-3.5 max-w-2xl">
+              {activeHero.studiosOrNetworks?.[0] && (
+                <div className="text-xs font-mono uppercase tracking-wider text-[var(--k-text-2)]">
+                  {activeHero.studiosOrNetworks[0]}
+                  {activeHero.releaseYear ? ` · ${activeHero.releaseYear}` : ''}
+                </div>
+              )}
+
               <h1
-                className="text-3xl sm:text-5xl font-bold tracking-[-0.03em] leading-[1.06]"
+                className="text-3xl sm:text-5xl font-bold tracking-[-0.03em] leading-[1.05]"
                 style={{
                   backgroundImage: `linear-gradient(45deg, ${heroHue}, #ffffff)`,
                   WebkitBackgroundClip: 'text',
@@ -264,6 +302,23 @@ export default function DiscoverPage() {
                 </p>
               )}
 
+              {heroEntry && (
+                <div className="max-w-sm space-y-1.5 pt-0.5">
+                  <div className="flex items-center justify-between text-[11px] font-mono text-[var(--k-text-2)]">
+                    <span>{STATUS_META[heroEntry.status].label}</span>
+                    <span>
+                      EP {heroEntry.progress} / {activeHero.totalUnits ?? '?'}
+                    </span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-white/15 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-[var(--k-accent)] transition-all duration-300"
+                      style={{ width: `${heroPct}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center gap-2.5 pt-1">
                 <button
                   type="button"
@@ -272,74 +327,232 @@ export default function DiscoverPage() {
                 >
                   +1 Ep ({heroEntry?.progress ?? 0}/{activeHero.totalUnits ?? '?'})
                 </button>
+                <button
+                  type="button"
+                  onClick={() => openQuickTrack(activeHero, heroEntry)}
+                  className="px-4 py-2.5 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/15 text-white text-xs sm:text-sm font-medium transition cursor-pointer"
+                >
+                  Quick Track
+                </button>
                 <Link
                   href={toTitleHref(activeHero.id)}
-                  className="px-4 py-2.5 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/15 text-white text-xs sm:text-sm font-medium transition"
+                  className="px-4 py-2.5 rounded-full bg-black/40 hover:bg-white/15 backdrop-blur-md border border-white/15 text-[var(--k-text)] text-xs sm:text-sm font-medium transition"
                 >
                   Details →
                 </Link>
               </div>
             </div>
+          </div>
+        )}
 
-            {/* 01 / 02 / 03 Slide Switcher Pills */}
-            <div className="flex items-center gap-2 self-start lg:self-end">
-              {heroItems.map((item, idx) => {
-                const active = idx === heroIdx % heroItems.length;
-                const slideNum = String(idx + 1).padStart(2, '0');
+        {/* Right 4 cols: Two Stacked Bento Command Tiles */}
+        <div className="lg:col-span-4 flex flex-col gap-5">
+          {/* Tile A: Taste Pulse (Personal Tracker Snapshot) */}
+          <div className="bento-tile rounded-[var(--k-radius)] bg-[var(--k-surface)] border border-[var(--k-border)] p-5 flex flex-col justify-between gap-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Sparkles className="w-4 h-4 text-[var(--k-accent)] shrink-0" aria-hidden="true" />
+                <span className="text-xs font-bold uppercase tracking-wider text-[var(--k-text)]">
+                  Taste Pulse
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-[var(--k-accent-soft)] text-[var(--k-accent)] text-[11px] font-mono truncate">
+                  @{profile.username}
+                </span>
+              </div>
+              <Link
+                href={toProfileHref(profile.username)}
+                className="text-xs font-semibold text-[var(--k-accent)] hover:underline shrink-0"
+              >
+                Chronicle →
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2.5">
+              <div className="rounded-xl bg-[var(--k-alt)] border border-[var(--k-border)] p-3">
+                <div className="text-[10px] font-mono uppercase text-[var(--k-text-3)]">Watching</div>
+                <div className="text-xl font-bold tabular-nums mt-0.5 text-[var(--k-text)]">
+                  {stats.watchingTitles}
+                </div>
+              </div>
+              <div className="rounded-xl bg-[var(--k-alt)] border border-[var(--k-border)] p-3">
+                <div className="text-[10px] font-mono uppercase text-[var(--k-text-3)]">Completed</div>
+                <div className="text-xl font-bold tabular-nums mt-0.5 text-[var(--k-text)]">
+                  {stats.completedTitles}
+                </div>
+              </div>
+              <div className="rounded-xl bg-[var(--k-alt)] border border-[var(--k-border)] p-3">
+                <div className="text-[10px] font-mono uppercase text-[var(--k-text-3)]">Mean</div>
+                <div className="text-xl font-bold tabular-nums mt-0.5 text-[var(--k-accent)]">
+                  {stats.meanScore != null ? stats.meanScore.toFixed(1) : '—'}
+                </div>
+              </div>
+            </div>
+
+            {/* 14-Day Watch Velocity Sparkline */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-[11px] text-[var(--k-text-2)]">
+                <span>14-day watch activity</span>
+                <span className="font-mono tabular-nums text-[var(--k-text)]">
+                  {last14TotalEps} ep {isDemoMode ? '· Demo' : ''}
+                </span>
+              </div>
+              <div className="flex items-end gap-1 h-9 pt-1">
+                {last14Days.map((day) => {
+                  const pct =
+                    day.episodes === 0 ? 14 : Math.max(24, Math.round((day.episodes / maxDayEps) * 100));
+                  return (
+                    <div
+                      key={day.date}
+                      title={`${day.date}: ${day.episodes} ep`}
+                      className="flex-1 h-full flex items-end"
+                    >
+                      <div
+                        className="w-full rounded-sm transition-all"
+                        style={{
+                          height: `${pct}%`,
+                          backgroundColor: day.episodes > 0 ? 'var(--k-accent)' : 'var(--k-subtle)',
+                          opacity: day.episodes > 0 ? 0.9 : 0.75,
+                        }}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Tile B: Weekly Airing Timeline */}
+          <div className="bento-tile flex-1 rounded-[var(--k-radius)] bg-[var(--k-surface)] border border-[var(--k-border)] p-5 flex flex-col justify-between gap-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <CalendarClock className="w-4 h-4 text-[var(--k-accent)]" aria-hidden="true" />
+                <span className="text-xs font-bold uppercase tracking-wider text-[var(--k-text)]">
+                  Airing Timeline
+                </span>
+              </div>
+              <Link
+                href="/schedule"
+                className="text-xs font-semibold text-[var(--k-accent)] hover:underline"
+              >
+                Schedule →
+              </Link>
+            </div>
+
+            <div className="divide-y divide-[var(--k-border)]/70">
+              {airingTimeline.map((slot) => {
+                const countdown = formatCountdown(slot.airingAt, nowMs);
                 return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setHeroIdx(idx)}
-                    aria-label={`Spotlight ${slideNum}: ${item.title}`}
-                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-mono font-semibold transition cursor-pointer ${
-                      active
-                        ? 'bg-white text-[#07090F] shadow-md'
-                        : 'bg-black/45 backdrop-blur-md text-[var(--k-text-2)] border border-white/15 hover:border-white/35 hover:text-white'
-                    }`}
+                  <Link
+                    key={slot.mediaId}
+                    href={toTitleHref(slot.mediaId)}
+                    className="py-2.5 first:pt-1 last:pb-0 flex items-center justify-between gap-3 group"
                   >
-                    <span>{slideNum}</span>
-                    {active && (
-                      <span className="hidden sm:inline font-sans font-semibold max-w-[110px] truncate">
-                        {item.title}
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        aria-hidden="true"
+                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                          slot.isTracked
+                            ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]'
+                            : 'bg-[var(--k-text-3)]'
+                        }`}
+                      />
+                      <span className="text-xs font-medium text-[var(--k-text)] group-hover:text-[var(--k-accent)] truncate transition">
+                        {slot.title}
                       </span>
-                    )}
-                  </button>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0 font-mono text-[11px] tabular-nums">
+                      {slot.episode != null && (
+                        <span className="px-1.5 py-0.5 rounded bg-[var(--k-alt)] border border-[var(--k-border)] text-[var(--k-text-2)]">
+                          E{slot.episode}
+                        </span>
+                      )}
+                      <span className="text-[var(--k-text-3)] w-16 text-right">
+                        {countdown ?? 'TBA'}
+                      </span>
+                    </div>
+                  </Link>
                 );
               })}
             </div>
           </div>
-        </section>
-      )}
-
-      {/* Edge-Faded Genre Strip */}
-      <section aria-label="Genre filter" className="relative">
-        <div className="genre-fade-mask flex items-center gap-2 overflow-x-auto no-scrollbar px-3 py-1">
-          {GENRES.map((genre) => {
-            const active = selectedGenre === genre;
-            return (
-              <button
-                key={genre}
-                type="button"
-                onClick={() => setSelectedGenre(genre)}
-                className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-medium border transition cursor-pointer ${
-                  active
-                    ? 'bg-[var(--k-accent-solid)] border-transparent text-white font-semibold shadow-sm'
-                    : 'bg-[var(--k-surface)] border-[var(--k-border)] text-[var(--k-text-2)] hover:text-[var(--k-text)] hover:border-[var(--k-accent)]/50'
-                }`}
-              >
-                {genre}
-              </button>
-            );
-          })}
         </div>
       </section>
 
-      {/* Asymmetric 2-Column Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left: Tabbed Catalog Grid */}
-        <div className="lg:col-span-8 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* 2. Active Watch Deck */}
+      {continueWatching.length > 0 && (
+        <section className="space-y-3.5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base sm:text-lg font-bold tracking-tight text-[var(--k-text)]">
+              Continue Watching
+            </h2>
+            <Link
+              href="/library"
+              className="text-xs font-semibold text-[var(--k-accent)] hover:underline"
+            >
+              Open Library →
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {continueWatching.slice(0, 4).map(({ entry, media }) => {
+              const total = media.totalUnits ?? Math.max(1, entry.progress);
+              const pct = Math.min(100, Math.round((entry.progress / total) * 100));
+              const countdown = formatCountdown(media.nextAiringAt, nowMs);
+              return (
+                <div
+                  key={entry.id}
+                  className="bento-tile rounded-[var(--k-radius)] bg-[var(--k-surface)] border border-[var(--k-border)] p-3 flex items-center gap-3"
+                >
+                  <Link
+                    href={toTitleHref(media.id)}
+                    className="w-12 h-[68px] rounded-lg overflow-hidden border border-[var(--k-border)] shrink-0 block"
+                  >
+                    <PosterArtwork
+                      mediaId={media.id}
+                      title={media.title}
+                      imageUrl={media.posterUrl}
+                    />
+                  </Link>
+
+                  <Link href={toTitleHref(media.id)} className="min-w-0 flex-1">
+                    <div className="text-xs sm:text-sm font-semibold truncate text-[var(--k-text)]">
+                      {media.title}
+                    </div>
+                    <div className="flex items-center gap-2 text-[11px] font-mono text-[var(--k-text-2)] tabular-nums mt-0.5">
+                      <span>
+                        EP {entry.progress}/{media.totalUnits ?? '?'}
+                      </span>
+                      {countdown && (
+                        <span className="text-emerald-400 truncate">· {countdown}</span>
+                      )}
+                    </div>
+                    <div className="w-full h-1.5 rounded-full bg-[var(--k-subtle)] mt-2 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-[var(--k-accent)] transition-all duration-300"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </Link>
+
+                  <button
+                    type="button"
+                    onClick={() => void incrementEntryProgress(media, 1)}
+                    aria-label={`Add one episode to ${media.title}`}
+                    className="shrink-0 w-9 h-9 rounded-full bg-[var(--k-accent-solid)] hover:opacity-90 text-white text-xs font-bold flex items-center justify-center cursor-pointer tabular-nums"
+                  >
+                    +1
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* 3. Full-Width Discovery & Tracking Catalog */}
+      <section className="space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <div
               role="tablist"
               aria-label="Anime catalog tabs"
@@ -347,9 +560,9 @@ export default function DiscoverPage() {
             >
               {(
                 [
-                  { id: 'trending', label: 'TRENDING' },
-                  { id: 'seasonal', label: 'SEASONAL' },
-                  { id: 'topRated', label: 'TOP RATED' },
+                  { id: 'trending', label: 'Trending' },
+                  { id: 'seasonal', label: 'This Season' },
+                  { id: 'topRated', label: 'Top Rated' },
                 ] as const
               ).map((tab) => {
                 const active = activeTab === tab.id;
@@ -360,7 +573,7 @@ export default function DiscoverPage() {
                     role="tab"
                     aria-selected={active}
                     onClick={() => setActiveTab(tab.id)}
-                    className={`px-4 py-1.5 rounded-full text-xs font-bold tracking-wider transition cursor-pointer ${
+                    className={`px-4 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
                       active
                         ? 'bg-[var(--k-accent-solid)] text-white shadow-sm'
                         : 'text-[var(--k-text-2)] hover:text-[var(--k-text)]'
@@ -372,256 +585,127 @@ export default function DiscoverPage() {
               })}
             </div>
 
-            <span className="text-xs text-[var(--k-text-3)] tabular-nums">
-              {displayedCatalog.length} titles
-              {selectedGenre !== 'All' ? ` · ${selectedGenre}` : ''}
-            </span>
+            <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[var(--k-surface)] border border-[var(--k-border)] text-xs text-[var(--k-text-2)]">
+              <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--k-accent)]" aria-hidden="true" />
+              <select
+                aria-label="Filter by genre"
+                value={selectedGenre}
+                onChange={(e) => setSelectedGenre(e.target.value)}
+                className="bg-transparent text-xs font-medium text-[var(--k-text)] focus:outline-none cursor-pointer"
+              >
+                {GENRES.map((g) => (
+                  <option key={g} value={g} className="bg-[var(--k-surface)] text-[var(--k-text)]">
+                    {g === 'All' ? 'All Genres' : g}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
 
-          {displayedCatalog.length === 0 ? (
-            <div className="rounded-[var(--k-radius)] bg-[var(--k-surface)] border border-[var(--k-border)] p-10 text-center space-y-3">
-              <p className="text-sm text-[var(--k-text-2)]">
-                No titles found for <span className="font-semibold text-[var(--k-text)]">{selectedGenre}</span> in this tab.
-              </p>
-              <button
-                type="button"
-                onClick={() => setSelectedGenre('All')}
-                className="px-4 py-2 rounded-full bg-[var(--k-accent-solid)] text-white text-xs font-semibold cursor-pointer"
-              >
-                Show All Genres
-              </button>
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
-              {displayedCatalog.map((item) => {
-                const entry = getEntryForMedia(item.id);
-                const score = entry?.score ?? item.externalScore;
-                const hue = item.accentColor || 'var(--k-accent)';
-                return (
-                  <div
-                    key={item.id}
-                    className="m-grid-card group flex flex-col gap-2"
-                    style={{ '--hover-hue': hue } as React.CSSProperties}
-                  >
-                    <div className="relative aspect-[2/3] rounded-[var(--k-radius)] overflow-hidden border border-[var(--k-border)] bg-[var(--k-surface)]">
-                      <Link href={toTitleHref(item.id)} className="block h-full w-full">
-                        <PosterArtwork
-                          mediaId={item.id}
-                          title={item.title}
-                          imageUrl={item.posterUrl}
-                          className="m-poster-img"
-                        />
-                      </Link>
-
-                      {/* Top-left format + episode capsule */}
-                      <span className="pointer-events-none absolute top-2.5 left-2.5 px-2 py-0.5 rounded-md bg-black/75 backdrop-blur-sm text-[10px] font-bold uppercase tracking-wider text-white tabular-nums">
-                        {item.format ?? 'TV'}
-                        {item.totalUnits ? ` · ${item.totalUnits} EP` : ''}
-                      </span>
-
-                      {/* Top-right frosted quick-track + button */}
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          openQuickTrack(item, entry);
-                        }}
-                        aria-label={entry ? `Edit ${item.title}` : `Track ${item.title}`}
-                        title={entry ? `Tracked (${entry.progress}/${item.totalUnits ?? '?'})` : 'Quick Track'}
-                        className="m-hover-plus absolute top-2.5 right-2.5 z-10 w-8 h-8 rounded-full bg-black/65 hover:bg-[var(--k-accent-solid)] backdrop-blur-md border border-white/20 text-white flex items-center justify-center cursor-pointer"
-                      >
-                        <Plus className="w-4 h-4" aria-hidden="true" />
-                      </button>
-
-                      {/* Center play badge */}
-                      <Link
-                        href={toTitleHref(item.id)}
-                        aria-label={`Open ${item.title}`}
-                        className="m-hover-play pointer-events-none absolute inset-0 flex items-center justify-center"
-                      >
-                        <span className="w-11 h-11 rounded-full bg-white/15 backdrop-blur-md border border-white/25 text-white flex items-center justify-center shadow-xl">
-                          <Play className="w-4 h-4 fill-white ml-0.5" aria-hidden="true" />
-                        </span>
-                      </Link>
-
-                      {/* Bottom score / status bar */}
-                      <div className="pointer-events-none absolute inset-x-0 bottom-0 p-2.5 bg-gradient-to-t from-black/85 via-black/40 to-transparent flex items-center justify-between gap-1.5 text-[11px]">
-                        {score != null ? (
-                          <span className="font-semibold text-amber-300 tabular-nums">
-                            ★ {score.toFixed(1)}
-                          </span>
-                        ) : (
-                          <span className="text-slate-300">{item.releaseYear ?? '—'}</span>
-                        )}
-                        {entry && (
-                          <span
-                            className="px-1.5 py-0.5 rounded bg-black/60 font-semibold tabular-nums"
-                            style={{ color: STATUS_META[entry.status].color }}
-                          >
-                            {entry.progress}/{item.totalUnits ?? '?'}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    <Link
-                      href={toTitleHref(item.id)}
-                      className="text-xs sm:text-sm font-semibold leading-snug line-clamp-1 m-card-title"
-                    >
-                      {item.title}
-                    </Link>
-                    <div className="text-[11px] text-[var(--k-text-2)] line-clamp-1">
-                      {item.genres.slice(0, 2).join(' · ') || `${item.releaseYear ?? 'Anime'}`}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          <span className="text-xs font-mono text-[var(--k-text-3)] tabular-nums">
+            {displayedCatalog.length} anime
+            {selectedGenre !== 'All' ? ` · ${selectedGenre}` : ''}
+          </span>
         </div>
 
-        {/* Right: Continue Watching + TOP AIRING SideList */}
-        <aside className="lg:col-span-4 space-y-6">
-          {continueWatching.length > 0 && (
-            <section className="rounded-[var(--k-radius)] bg-[var(--k-surface)] border border-[var(--k-border)] p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--k-text-2)]">
-                  Continue Watching
-                </h2>
-                <Link
-                  href="/library"
-                  className="text-xs font-semibold text-[var(--k-accent)] hover:underline"
+        {displayedCatalog.length === 0 ? (
+          <div className="rounded-[var(--k-radius)] bg-[var(--k-surface)] border border-[var(--k-border)] p-10 text-center space-y-3">
+            <p className="text-sm text-[var(--k-text-2)]">
+              No titles found for <span className="font-semibold text-[var(--k-text)]">{selectedGenre}</span> in this shelf.
+            </p>
+            <button
+              type="button"
+              onClick={() => setSelectedGenre('All')}
+              className="px-4 py-2 rounded-full bg-[var(--k-accent-solid)] text-white text-xs font-semibold cursor-pointer"
+            >
+              Reset Genre Filter
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
+            {displayedCatalog.map((item) => {
+              const entry = getEntryForMedia(item.id);
+              const score = entry?.score ?? item.externalScore;
+              const hue = item.accentColor || 'var(--k-accent)';
+              return (
+                <div
+                  key={item.id}
+                  className="k-poster-card group flex flex-col gap-2"
+                  style={{ '--hover-hue': hue } as React.CSSProperties}
                 >
-                  Library →
-                </Link>
-              </div>
-              <div className="space-y-2.5">
-                {continueWatching.slice(0, 4).map(({ entry, media }) => {
-                  const total = media.totalUnits ?? Math.max(1, entry.progress);
-                  const pct = Math.min(100, Math.round((entry.progress / total) * 100));
-                  return (
-                    <div
-                      key={entry.id}
-                      className="rounded-xl bg-[var(--k-alt)] border border-[var(--k-border)] p-2.5 flex items-center gap-3"
-                    >
-                      <Link
-                        href={toTitleHref(media.id)}
-                        className="w-11 h-14 rounded-lg overflow-hidden border border-[var(--k-border)] shrink-0 block"
-                      >
-                        <PosterArtwork
-                          mediaId={media.id}
-                          title={media.title}
-                          imageUrl={media.posterUrl}
-                        />
-                      </Link>
-                      <Link href={toTitleHref(media.id)} className="min-w-0 flex-1">
-                        <div className="text-xs sm:text-sm font-semibold truncate text-[var(--k-text)]">
-                          {media.title}
-                        </div>
-                        <div className="text-[11px] text-[var(--k-text-2)] tabular-nums mt-0.5">
-                          EP {entry.progress} / {media.totalUnits ?? '?'}
-                        </div>
-                        <div className="w-full h-1.5 rounded-full bg-[var(--k-subtle)] mt-1.5 overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-[var(--k-accent)] transition-all duration-300"
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                      </Link>
-                      <button
-                        type="button"
-                        onClick={() => void incrementEntryProgress(media, 1)}
-                        aria-label={`Add one episode to ${media.title}`}
-                        className="shrink-0 w-9 h-9 rounded-full bg-[var(--k-accent-solid)] hover:opacity-90 text-white text-xs font-bold flex items-center justify-center cursor-pointer tabular-nums"
-                      >
-                        +1
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          )}
+                  <div className="relative aspect-[2/3] rounded-[var(--k-radius)] overflow-hidden border border-[var(--k-border)] bg-[var(--k-surface)]">
+                    <Link href={toTitleHref(item.id)} className="block h-full w-full">
+                      <PosterArtwork
+                        mediaId={item.id}
+                        title={item.title}
+                        imageUrl={item.posterUrl}
+                        className="k-poster-img"
+                      />
+                    </Link>
 
-          {/* Miruro TOP AIRING SideList */}
-          <section className="rounded-[var(--k-radius)] bg-[var(--k-surface)] border border-[var(--k-border)] p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--k-text)]">
-                <ChevronRight className="w-3.5 h-3.5 text-[var(--k-accent)]" aria-hidden="true" />
-                TOP AIRING
-              </h2>
-              <Link
-                href="/schedule"
-                className="text-xs font-semibold text-[var(--k-accent)] hover:underline"
-              >
-                Schedule →
-              </Link>
-            </div>
-
-            <div className="space-y-2.5">
-              {topAiringSideList.map((item) => {
-                const countdown = formatCountdown(item.airingAt, nowMs);
-                const sideHue = item.accentColor || 'var(--k-accent)';
-                return (
-                  <Link
-                    key={item.mediaId}
-                    href={toTitleHref(item.mediaId)}
-                    style={{ '--side-hue': sideHue } as React.CSSProperties}
-                    className="m-side-card block rounded-xl bg-[var(--k-alt)] border border-[var(--k-border)] hover:border-[var(--k-accent)]/50 p-3"
-                  >
-                    {item.bannerUrl && (
-                      <div className="m-side-banner">
-                        <img
-                          src={item.bannerUrl}
-                          alt=""
-                          loading="lazy"
-                          referrerPolicy="no-referrer"
-                          className="h-full w-full object-cover"
-                        />
-                      </div>
+                    {/* Top-left Tracker Status Badge (when tracked) OR Format Badge */}
+                    {entry ? (
+                      <span
+                        className="pointer-events-none absolute top-2 left-2 px-2 py-0.5 rounded-md bg-black/75 backdrop-blur-sm text-[10px] font-mono font-semibold tabular-nums"
+                        style={{ color: STATUS_META[entry.status].color }}
+                      >
+                        {STATUS_META[entry.status].icon} {entry.progress}/{item.totalUnits ?? '?'}
+                      </span>
+                    ) : (
+                      <span className="pointer-events-none absolute top-2 left-2 px-2 py-0.5 rounded-md bg-black/70 backdrop-blur-sm text-[10px] font-mono font-semibold uppercase text-slate-200 tabular-nums">
+                        {item.format ?? 'TV'}
+                      </span>
                     )}
-                    <div className="relative z-10 space-y-1.5 max-w-[78%]">
-                      <div className="flex items-center gap-2 text-[11px] font-mono">
-                        <span
-                          aria-hidden="true"
-                          className="w-2 h-2 rounded-full bg-[#aaff00] shadow-[0_0_8px_#aaff00] shrink-0"
-                        />
-                        <span className="font-semibold text-[#aaff00]">
-                          {item.episode ? `EP ${item.episode}` : 'AIRING'}
-                        </span>
-                        {countdown && (
-                          <span className="text-[var(--k-text-2)] tabular-nums truncate">
-                            {countdown}
-                          </span>
-                        )}
-                      </div>
 
-                      <div className="text-xs sm:text-sm font-semibold line-clamp-1 m-side-title">
-                        {item.title}
-                      </div>
+                    {/* Top-right Quick-Track Toggle */}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        openQuickTrack(item, entry);
+                      }}
+                      aria-label={entry ? `Edit ${item.title}` : `Track ${item.title}`}
+                      title={entry ? `Update (${entry.progress}/${item.totalUnits ?? '?'})` : 'Track Anime'}
+                      className={`k-quick-track absolute top-2 right-2 z-10 w-8 h-8 rounded-full backdrop-blur-md border text-white flex items-center justify-center cursor-pointer ${
+                        entry
+                          ? 'opacity-100 bg-[var(--k-accent-solid)]/90 border-white/25'
+                          : 'bg-black/65 hover:bg-[var(--k-accent-solid)] border-white/20'
+                      }`}
+                    >
+                      {entry ? (
+                        <Check className="w-4 h-4" aria-hidden="true" />
+                      ) : (
+                        <Plus className="w-4 h-4" aria-hidden="true" />
+                      )}
+                    </button>
 
-                      <div className="flex items-center gap-2 text-[11px] text-[var(--k-text-3)] tabular-nums">
-                        <span>{item.format ?? 'TV'}</span>
-                        {item.score != null && (
-                          <span className="text-amber-300 font-semibold">
-                            ★ {item.score.toFixed(1)}
-                          </span>
-                        )}
-                        {item.isTracked && (
-                          <span className="px-1.5 py-0.5 rounded bg-[var(--k-accent-soft)] text-[var(--k-accent)] font-sans font-semibold text-[10px]">
-                            Tracked
-                          </span>
-                        )}
-                      </div>
+                    {/* Bottom Telemetry Bar */}
+                    <div className="pointer-events-none absolute inset-x-0 bottom-0 p-2.5 bg-gradient-to-t from-black/85 via-black/35 to-transparent flex items-center justify-between gap-1.5 text-[11px] font-mono">
+                      <span className="text-amber-300 font-semibold tabular-nums">
+                        {score != null ? `★ ${score.toFixed(1)}` : item.releaseYear ?? '—'}
+                      </span>
+                      <span className="text-slate-300 tabular-nums">
+                        {item.totalUnits ? `${item.totalUnits} ep` : item.releaseYear ?? ''}
+                      </span>
                     </div>
+                  </div>
+
+                  <Link
+                    href={toTitleHref(item.id)}
+                    className="text-xs sm:text-sm font-semibold leading-snug line-clamp-1 k-card-title"
+                  >
+                    {item.title}
                   </Link>
-                );
-              })}
-            </div>
-          </section>
-        </aside>
-      </div>
+                  <div className="text-[11px] text-[var(--k-text-2)] line-clamp-1">
+                    {item.genres.slice(0, 2).join(' · ') || item.releaseYear || 'Anime'}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
     </div>
   );
 }
