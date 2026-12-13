@@ -9,6 +9,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   addCollectionItem,
   buildActivityHeatmap,
@@ -60,8 +61,22 @@ const THEME_STORAGE_KEY = 'kiroku_dark_theme';
 
 export type DarkTheme = 'liquid' | 'navy';
 
+const GUEST_PROFILE: Profile = {
+  id: '',
+  username: 'guest',
+  displayName: 'Guest',
+  bio: null,
+  avatarUrl: null,
+  bannerUrl: null,
+  isPublic: true,
+  createdAt: DEMO_ANCHOR_ISO,
+  updatedAt: DEMO_ANCHOR_ISO,
+};
+
 function mergeMediaItem(prev: MediaItem | undefined, next: MediaItem): MediaItem {
   if (!prev) return next;
+  const resolvedAiringStatus = next.airingStatus ?? prev.airingStatus;
+  const isReleasing = !resolvedAiringStatus || resolvedAiringStatus === 'RELEASING';
   return {
     ...prev,
     ...next,
@@ -72,11 +87,11 @@ function mergeMediaItem(prev: MediaItem | undefined, next: MediaItem): MediaItem
     totalUnits: next.totalUnits ?? prev.totalUnits,
     runtimeMins: next.runtimeMins ?? prev.runtimeMins,
     releaseYear: next.releaseYear ?? prev.releaseYear,
-    nextAiringAt: next.nextAiringAt ?? prev.nextAiringAt,
-    nextAiringEp: next.nextAiringEp ?? prev.nextAiringEp,
+    nextAiringAt: isReleasing ? (next.nextAiringAt ?? prev.nextAiringAt) : null,
+    nextAiringEp: isReleasing ? (next.nextAiringEp ?? prev.nextAiringEp) : null,
     externalScore: next.externalScore ?? prev.externalScore,
     format: next.format ?? prev.format,
-    airingStatus: next.airingStatus ?? prev.airingStatus,
+    airingStatus: resolvedAiringStatus,
     genres: next.genres.length > 0 ? next.genres : prev.genres,
     studiosOrNetworks: next.studiosOrNetworks?.length
       ? next.studiosOrNetworks
@@ -188,6 +203,7 @@ function savePersistedDemo(state: PersistedDemoState): void {
 }
 
 export function KirokuProvider({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() || '';
   const supabaseAnon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() || '';
   const isConfigured = Boolean(supabaseUrl && supabaseAnon);
@@ -200,11 +216,15 @@ export function KirokuProvider({ children }: { children: React.ReactNode }) {
   const [mounted, setMounted] = useState(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [authUserId, setAuthUserId] = useState<string | null>(null);
-  const [profile, setProfile] = useState<Profile>(DEMO_PROFILE);
-  const [entries, setEntries] = useState<TrackerEntry[]>(DEMO_ENTRIES);
+  const [profile, setProfile] = useState<Profile>(() => (isConfigured ? GUEST_PROFILE : DEMO_PROFILE));
+  const [entries, setEntries] = useState<TrackerEntry[]>(() => (isConfigured ? [] : DEMO_ENTRIES));
   const [mediaMap, setMediaMap] = useState<Record<string, MediaItem>>(DEMO_MEDIA_MAP);
-  const [activityLogs, setActivityLogs] = useState<ActivityLog[]>(() => buildSeedActivityLogs());
-  const [collectionsRaw, setCollectionsRaw] = useState<Collection[]>(DEMO_COLLECTIONS);
+  const [activityLogs, setActivityLogs] = useState<ActivityLog[]>(() =>
+    isConfigured ? [] : buildSeedActivityLogs(),
+  );
+  const [collectionsRaw, setCollectionsRaw] = useState<Collection[]>(() =>
+    isConfigured ? [] : DEMO_COLLECTIONS,
+  );
 
   const [trendingAnime, setTrendingAnime] = useState<MediaItem[]>([]);
   const [seasonalAnime, setSeasonalAnime] = useState<MediaItem[]>([]);
@@ -264,7 +284,8 @@ export function KirokuProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const isDemoMode = !isConfigured || !authUserId;
+  // Only true in unconfigured local Demo Mode; configured apps prompt Sign In for guests
+  const isDemoMode = !isConfigured;
 
   const collections = useMemo<Collection[]>(() => {
     const entryById = new Map(entries.map((e) => [e.id, e]));
@@ -321,9 +342,9 @@ export function KirokuProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  // Hydrate demo state from localStorage when not signed into Supabase
+  // Hydrate demo state ONLY when Supabase is unconfigured
   useEffect(() => {
-    if (isConfigured && authUserId) return;
+    if (isConfigured) return;
     const saved = loadPersistedDemo();
     if (saved) {
       const mergedMap: Record<string, MediaItem> = { ...DEMO_MEDIA_MAP };
@@ -345,13 +366,13 @@ export function KirokuProvider({ children }: { children: React.ReactNode }) {
       setProfile(saved.profile);
     }
     setIsLoading(false);
-  }, [isConfigured, authUserId]);
+  }, [isConfigured]);
 
-  // Persist demo state changes
+  // Persist demo state changes ONLY in unconfigured Demo Mode
   useEffect(() => {
-    if (!isDemoMode || isLoading) return;
+    if (isConfigured || isLoading) return;
     savePersistedDemo({ entries, mediaMap, activityLogs, collections: collectionsRaw, profile });
-  }, [isDemoMode, isLoading, entries, mediaMap, activityLogs, collectionsRaw, profile]);
+  }, [isConfigured, isLoading, entries, mediaMap, activityLogs, collectionsRaw, profile]);
 
   // Live Supabase auth & data hydration when configured
   useEffect(() => {
@@ -362,6 +383,10 @@ export function KirokuProvider({ children }: { children: React.ReactNode }) {
       if (!supabase || !active) return;
       setAuthUserId(uid);
       if (!uid) {
+        setProfile(GUEST_PROFILE);
+        setEntries([]);
+        setActivityLogs([]);
+        setCollectionsRaw([]);
         setIsLoading(false);
         return;
       }
@@ -507,12 +532,22 @@ export function KirokuProvider({ children }: { children: React.ReactNode }) {
     [entries],
   );
 
+  const requireAuth = useCallback((): boolean => {
+    if (isConfigured && !authUserId) {
+      showToast('Sign in to track your anime');
+      router.push('/login');
+      return false;
+    }
+    return true;
+  }, [authUserId, isConfigured, router, showToast]);
+
   const openQuickTrack = useCallback(
     (media: MediaItem, entry?: TrackerEntry | null) => {
+      if (!requireAuth()) return;
       rememberMedia(media);
       setQuickTrackTarget({ media, entry: entry ?? entries.find((e) => e.mediaId === media.id) ?? null });
     },
-    [entries, rememberMedia],
+    [entries, rememberMedia, requireAuth],
   );
 
   const closeQuickTrack = useCallback(() => {
@@ -538,6 +573,7 @@ export function KirokuProvider({ children }: { children: React.ReactNode }) {
 
   const incrementEntryProgress = useCallback(
     async (media: MediaItem, delta: number = 1): Promise<TrackerEntry | null> => {
+      if (!requireAuth()) return null;
       rememberMedia(media);
       const existing = entries.find((e) => e.mediaId === media.id);
 
@@ -620,7 +656,7 @@ export function KirokuProvider({ children }: { children: React.ReactNode }) {
       );
       return nextEntry;
     },
-    [appendLocalLog, authUserId, entries, rememberMedia, showToast, supabase],
+    [appendLocalLog, authUserId, entries, rememberMedia, requireAuth, showToast, supabase],
   );
 
   const saveTrackerEntry = useCallback(
@@ -628,6 +664,7 @@ export function KirokuProvider({ children }: { children: React.ReactNode }) {
       input: Omit<UpsertEntryInput, 'userId'>,
       media: MediaItem,
     ): Promise<TrackerEntry | null> => {
+      if (!requireAuth()) return null;
       rememberMedia(media);
       const existing = entries.find((e) => e.mediaId === media.id);
 
@@ -695,11 +732,12 @@ export function KirokuProvider({ children }: { children: React.ReactNode }) {
       showToast(`Saved ${media.title}`);
       return nextEntry;
     },
-    [appendLocalLog, authUserId, entries, rememberMedia, showToast, supabase],
+    [appendLocalLog, authUserId, entries, rememberMedia, requireAuth, showToast, supabase],
   );
 
   const toggleFavorite = useCallback(
     async (media: MediaItem) => {
+      if (!requireAuth()) return;
       const existing = entries.find((e) => e.mediaId === media.id);
       const nextFav = !(existing?.isFavorite ?? false);
       await saveTrackerEntry(
@@ -715,11 +753,12 @@ export function KirokuProvider({ children }: { children: React.ReactNode }) {
       );
       showToast(nextFav ? `Added ${media.title} to Favorites` : `Removed ${media.title} from Favorites`);
     },
-    [entries, saveTrackerEntry, showToast],
+    [entries, requireAuth, saveTrackerEntry, showToast],
   );
 
   const markSeasonAsWatched = useCallback(
     async (media: MediaItem, seasons: SeasonInfo[], targetSeasonNumber: number) => {
+      if (!requireAuth()) return;
       rememberMedia(media);
       const existing = entries.find((e) => e.mediaId === media.id);
       if (supabase && authUserId) {
@@ -777,11 +816,12 @@ export function KirokuProvider({ children }: { children: React.ReactNode }) {
       );
       showToast(`Marked Season ${targetSeasonNumber} of ${media.title} watched!`);
     },
-    [appendLocalLog, authUserId, entries, rememberMedia, saveTrackerEntry, showToast, supabase],
+    [appendLocalLog, authUserId, entries, rememberMedia, requireAuth, saveTrackerEntry, showToast, supabase],
   );
 
   const removeEntry = useCallback(
     async (entryId: string) => {
+      if (!requireAuth()) return;
       if (supabase && authUserId) {
         try {
           await deleteEntry(supabase, authUserId, entryId);
@@ -799,11 +839,12 @@ export function KirokuProvider({ children }: { children: React.ReactNode }) {
       );
       showToast('Removed from library');
     },
-    [authUserId, showToast, supabase],
+    [authUserId, requireAuth, showToast, supabase],
   );
 
   const commitImportRows = useCallback(
     async (rows: ImportRow[]): Promise<{ importedCount: number; skippedCount: number }> => {
+      if (!requireAuth()) return { importedCount: 0, skippedCount: rows.length };
       const deduped = deduplicateImportRows(rows);
       if (supabase && authUserId) {
         const res = await importEntriesBatch(supabase, authUserId, deduped);
@@ -851,7 +892,7 @@ export function KirokuProvider({ children }: { children: React.ReactNode }) {
       showToast(`Imported ${resolved.length} entries (${skippedCount} skipped)`);
       return { importedCount: resolved.length, skippedCount };
     },
-    [authUserId, mediaMap, showToast, supabase],
+    [authUserId, mediaMap, requireAuth, showToast, supabase],
   );
 
   const updateProfile = useCallback(
@@ -916,6 +957,7 @@ export function KirokuProvider({ children }: { children: React.ReactNode }) {
 
   const addCollection = useCallback(
     async (title: string, description?: string | null): Promise<Collection | null> => {
+      if (!requireAuth()) return null;
       const cleanTitle = title.trim();
       if (!cleanTitle) return null;
 
@@ -951,11 +993,12 @@ export function KirokuProvider({ children }: { children: React.ReactNode }) {
       showToast(`Created collection "${cleanTitle}"`);
       return created;
     },
-    [authUserId, collectionsRaw.length, showToast, supabase],
+    [authUserId, collectionsRaw.length, requireAuth, showToast, supabase],
   );
 
   const removeCollection = useCallback(
     async (collectionId: string) => {
+      if (!requireAuth()) return;
       if (supabase && authUserId) {
         try {
           await deleteCollection(supabase, authUserId, collectionId);
@@ -967,11 +1010,12 @@ export function KirokuProvider({ children }: { children: React.ReactNode }) {
       setCollectionsRaw((prev) => prev.filter((c) => c.id !== collectionId));
       showToast('Collection deleted');
     },
-    [authUserId, showToast, supabase],
+    [authUserId, requireAuth, showToast, supabase],
   );
 
   const toggleCollectionItem = useCallback(
     async (collectionId: string, entryId: string, entryOverride?: TrackerEntry) => {
+      if (!requireAuth()) return;
       const targetCol = collectionsRaw.find((c) => c.id === collectionId);
       const alreadyExists = Boolean(
         targetCol?.items?.some((item) => item.entryId === entryId),
@@ -1052,14 +1096,17 @@ export function KirokuProvider({ children }: { children: React.ReactNode }) {
       );
       showToast(targetCol ? `Added to "${targetCol.title}"` : 'Added to collection');
     },
-    [authUserId, collectionsRaw, entries, showToast, supabase],
+    [authUserId, collectionsRaw, entries, requireAuth, showToast, supabase],
   );
 
   const signOut = useCallback(async () => {
     if (supabase) {
       await supabase.auth.signOut();
       setAuthUserId(null);
-      setProfile(DEMO_PROFILE);
+      setProfile(GUEST_PROFILE);
+      setEntries([]);
+      setActivityLogs([]);
+      setCollectionsRaw([]);
       showToast('Signed out');
     }
   }, [showToast, supabase]);

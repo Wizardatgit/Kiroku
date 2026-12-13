@@ -3,6 +3,11 @@ import { buildMediaId, parseNumericExternalId } from './schemas.ts';
 import type { AiringItem, EpisodeItem, ImportRow, MediaItem } from './types.ts';
 
 const ANILIST_ENDPOINT = 'https://graphql.anilist.co';
+const ANIZIP_ENDPOINT = 'https://api.ani.zip/mappings?anilist_id=';
+const ANILIST_CACHE_TTL_MS = 60_000;
+
+const anilistResponseCache = new Map<string, { expiresAt: number; data: unknown }>();
+const anilistInFlight = new Map<string, Promise<unknown>>();
 
 const ANILIST_MEDIA_FIELDS = `
   id
@@ -59,28 +64,59 @@ async function anilistQuery<T>(
   variables: Record<string, unknown>,
   fetchImpl: typeof fetch = fetch,
 ): Promise<T> {
-  const response = await fetchImpl(ANILIST_ENDPOINT, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-    },
-    body: JSON.stringify({ query, variables }),
-  });
+  const useCache = fetchImpl === fetch;
+  const cacheKey = useCache ? `${query}::${JSON.stringify(variables)}` : '';
 
-  const payload = (await response.json()) as {
-    data?: T;
-    errors?: Array<{ message?: string }>;
-  };
+  if (useCache) {
+    const cached = anilistResponseCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.data as T;
+    }
+    const existing = anilistInFlight.get(cacheKey);
+    if (existing) {
+      return existing as Promise<T>;
+    }
+  }
 
-  if (!response.ok || payload.errors?.length) {
-    const reason = payload.errors?.map((e) => e.message).filter(Boolean).join('; ');
-    throw new Error(reason || `AniList request failed (${response.status})`);
+  const run = (async () => {
+    const response = await fetchImpl(ANILIST_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({ query, variables }),
+    });
+
+    const payload = (await response.json()) as {
+      data?: T;
+      errors?: Array<{ message?: string }>;
+    };
+
+    if (!response.ok || payload.errors?.length) {
+      const reason = payload.errors?.map((e) => e.message).filter(Boolean).join('; ');
+      throw new Error(reason || `AniList request failed (${response.status})`);
+    }
+    if (!payload.data) {
+      throw new Error('AniList response contained no data');
+    }
+    if (useCache) {
+      anilistResponseCache.set(cacheKey, {
+        expiresAt: Date.now() + ANILIST_CACHE_TTL_MS,
+        data: payload.data,
+      });
+    }
+    return payload.data;
+  })();
+
+  if (useCache) {
+    anilistInFlight.set(cacheKey, run);
   }
-  if (!payload.data) {
-    throw new Error('AniList response contained no data');
+  try {
+    return await run;
+  } finally {
+    if (useCache) anilistInFlight.delete(cacheKey);
   }
-  return payload.data;
 }
 
 export function normalizeAniListMedia(raw: RawAniListMedia): MediaItem {
@@ -381,6 +417,150 @@ export async function getAnimeEpisodesAndRecommendations(
   }
 
   return { episodes, recommendations };
+}
+
+interface AniZipEpisode {
+  episode?: string | number | null;
+  episodeNumber?: number | null;
+  title?: { en?: string | null; 'x-jat'?: string | null; ja?: string | null } | null;
+  airDate?: string | null;
+  airDateUtc?: string | null;
+  image?: string | null;
+  summary?: string | null;
+  overview?: string | null;
+  runtime?: number | null;
+}
+
+interface AniZipMappingResponse {
+  episodes?: Record<string, AniZipEpisode | undefined> | null;
+}
+
+async function fetchAniZipEpisodes(
+  anilistId: number,
+  fetchImpl: typeof fetch = fetch,
+): Promise<Map<number, AniZipEpisode>> {
+  const byNumber = new Map<number, AniZipEpisode>();
+  try {
+    const res = await fetchImpl(`${ANIZIP_ENDPOINT}${anilistId}`);
+    if (!res.ok) return byNumber;
+    const payload = (await res.json()) as AniZipMappingResponse;
+    for (const [key, ep] of Object.entries(payload.episodes ?? {})) {
+      if (!ep) continue;
+      const num =
+        ep.episodeNumber ??
+        (typeof ep.episode === 'number'
+          ? ep.episode
+          : Number.parseInt(String(ep.episode ?? key), 10));
+      if (!Number.isInteger(num) || num <= 0 || byNumber.has(num)) continue;
+      byNumber.set(num, ep);
+    }
+  } catch {
+    // Best-effort enrichment only; never fail Show Detail when ani.zip is unavailable
+  }
+  return byNumber;
+}
+
+function buildEpisodeListFromRaw(
+  mediaId: string,
+  raw: RawAniListMedia,
+  aniZipByEp: Map<number, AniZipEpisode>,
+): EpisodeItem[] {
+  const defaultRuntime = raw.duration ?? null;
+  const byEpNum = new Map<number, EpisodeItem>();
+
+  (raw.streamingEpisodes ?? []).forEach((ep, index) => {
+    const parsed = parseStreamingEpisodeTitle(ep.title, index + 1);
+    const meta = aniZipByEp.get(parsed.episodeNumber);
+    const zipTitle = meta?.title?.en?.trim() || meta?.title?.['x-jat']?.trim() || null;
+    const cleanParsedTitle =
+      parsed.title === `Episode ${parsed.episodeNumber}` && zipTitle ? zipTitle : parsed.title;
+    byEpNum.set(parsed.episodeNumber, {
+      id: `${mediaId}:ep:${parsed.episodeNumber}`,
+      seasonNumber: 1,
+      episodeNumber: parsed.episodeNumber,
+      title: cleanParsedTitle,
+      synopsis: meta?.overview?.trim() || meta?.summary?.trim() || null,
+      thumbnailUrl: ep.thumbnail ?? meta?.image ?? null,
+      airDate: meta?.airDate?.slice(0, 10) || meta?.airDateUtc?.slice(0, 10) || null,
+      runtimeMins: meta?.runtime ?? defaultRuntime,
+      url: ep.url ?? null,
+    });
+  });
+
+  const targetCount = Math.max(0, Math.min(raw.episodes ?? 0, 200));
+  for (let epNum = 1; epNum <= targetCount; epNum += 1) {
+    if (byEpNum.has(epNum)) continue;
+    const meta = aniZipByEp.get(epNum);
+    const zipTitle = meta?.title?.en?.trim() || meta?.title?.['x-jat']?.trim() || null;
+    byEpNum.set(epNum, {
+      id: `${mediaId}:ep:${epNum}`,
+      seasonNumber: 1,
+      episodeNumber: epNum,
+      title: zipTitle || `Episode ${epNum}`,
+      synopsis: meta?.overview?.trim() || meta?.summary?.trim() || null,
+      thumbnailUrl: meta?.image ?? null,
+      airDate: meta?.airDate?.slice(0, 10) || meta?.airDateUtc?.slice(0, 10) || null,
+      runtimeMins: meta?.runtime ?? defaultRuntime,
+      url: null,
+    });
+  }
+
+  return Array.from(byEpNum.values()).sort((a, b) => a.episodeNumber - b.episodeNumber);
+}
+
+/**
+ * Fetches anime detail, episode metadata/screencaps (AniList + ani.zip), and recommendations
+ * in a single AniList GraphQL request to avoid 429 rate-limiting and repeated cover fallbacks.
+ */
+export async function getAnimeDetailBundle(
+  idOrMediaId: number | string,
+  options: AniListRequestOptions = {},
+): Promise<{
+  media: MediaItem | null;
+  episodes: EpisodeItem[];
+  recommendations: MediaItem[];
+}> {
+  const id = parseNumericExternalId(idOrMediaId);
+  const mediaId = buildMediaId('anilist', 'anime', id);
+  const fetchFn = options.fetchImpl ?? fetch;
+
+  const gql = `
+    query AnimeDetailBundle($id: Int!) {
+      Media(id: $id, type: ANIME) {
+        ${ANILIST_MEDIA_FIELDS}
+        streamingEpisodes {
+          title
+          thumbnail
+          url
+        }
+        recommendations(sort: [RATING_DESC], page: 1, perPage: 12) {
+          nodes {
+            mediaRecommendation {
+              ${ANILIST_MEDIA_FIELDS}
+            }
+          }
+        }
+      }
+    }
+  `;
+
+  const [data, aniZipByEp] = await Promise.all([
+    anilistQuery<{ Media?: RawAniListMedia | null }>(gql, { id }, fetchFn),
+    fetchAniZipEpisodes(id, fetchFn),
+  ]);
+
+  const raw = data.Media;
+  if (!raw) return { media: null, episodes: [], recommendations: [] };
+
+  const media = normalizeAniListMedia(raw);
+  const episodes = buildEpisodeListFromRaw(mediaId, raw, aniZipByEp);
+  const recommendations: MediaItem[] = [];
+  for (const node of raw.recommendations?.nodes ?? []) {
+    const rec = node.mediaRecommendation;
+    if (rec && !rec.isAdult) recommendations.push(normalizeAniListMedia(rec));
+  }
+
+  return { media, episodes, recommendations };
 }
 
 export async function fetchUserAnimeList(

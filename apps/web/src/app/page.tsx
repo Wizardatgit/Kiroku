@@ -45,6 +45,9 @@ function dedupeMedia(items: MediaItem[]): MediaItem[] {
 export default function DiscoverPage() {
   const {
     mounted,
+    isConfigured,
+    isDemoMode,
+    authUserId,
     profile,
     entries,
     mediaMap,
@@ -57,8 +60,9 @@ export default function DiscoverPage() {
     incrementEntryProgress,
     openQuickTrack,
     getEntryForMedia,
-    isDemoMode,
   } = useKiroku();
+
+  const hasAccount = Boolean(authUserId) || isDemoMode;
 
   const [heroIdx, setHeroIdx] = useState(0);
   const [activeTab, setActiveTab] = useState<CatalogTab>('trending');
@@ -347,79 +351,115 @@ export default function DiscoverPage() {
 
         {/* Right 4 cols: Two Stacked Bento Command Tiles */}
         <div className="lg:col-span-4 flex flex-col gap-5">
-          {/* Tile A: Taste Pulse (Personal Tracker Snapshot) */}
-          <div className="bento-tile rounded-[var(--k-radius)] bg-[var(--k-surface)] border border-[var(--k-border)] p-5 flex flex-col justify-between gap-4">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <Sparkles className="w-4 h-4 text-[var(--k-accent)] shrink-0" aria-hidden="true" />
-                <span className="text-xs font-bold uppercase tracking-wider text-[var(--k-text)]">
-                  Taste Pulse
-                </span>
-                <span className="px-2 py-0.5 rounded-full bg-[var(--k-accent-soft)] text-[var(--k-accent)] text-[11px] font-mono truncate">
-                  @{profile.username}
+          {/* Tile A: Taste Pulse (Account Chronicle or Sign-In Prompt) */}
+          {!hasAccount && isConfigured ? (
+            <div className="bento-tile rounded-[var(--k-radius)] bg-[var(--k-surface)] border border-[var(--k-border)] p-5 flex flex-col justify-between gap-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Sparkles className="w-4 h-4 text-[var(--k-accent)] shrink-0" aria-hidden="true" />
+                  <span className="text-xs font-bold uppercase tracking-wider text-[var(--k-text)]">
+                    Your Watch Chronicle
+                  </span>
+                </div>
+                <span className="px-2 py-0.5 rounded-full bg-[var(--k-alt)] border border-[var(--k-border)] text-[10px] font-mono text-[var(--k-text-2)]">
+                  Synced
                 </span>
               </div>
-              <Link
-                href={toProfileHref(profile.username)}
-                className="text-xs font-semibold text-[var(--k-accent)] hover:underline shrink-0"
-              >
-                Chronicle →
-              </Link>
-            </div>
 
-            <div className="grid grid-cols-3 gap-2.5">
-              <div className="rounded-xl bg-[var(--k-alt)] border border-[var(--k-border)] p-3">
-                <div className="text-[10px] font-mono uppercase text-[var(--k-text-3)]">Watching</div>
-                <div className="text-xl font-bold tabular-nums mt-0.5 text-[var(--k-text)]">
-                  {stats.watchingTitles}
-                </div>
-              </div>
-              <div className="rounded-xl bg-[var(--k-alt)] border border-[var(--k-border)] p-3">
-                <div className="text-[10px] font-mono uppercase text-[var(--k-text-3)]">Completed</div>
-                <div className="text-xl font-bold tabular-nums mt-0.5 text-[var(--k-text)]">
-                  {stats.completedTitles}
-                </div>
-              </div>
-              <div className="rounded-xl bg-[var(--k-alt)] border border-[var(--k-border)] p-3">
-                <div className="text-[10px] font-mono uppercase text-[var(--k-text-3)]">Mean</div>
-                <div className="text-xl font-bold tabular-nums mt-0.5 text-[var(--k-accent)]">
-                  {stats.meanScore != null ? stats.meanScore.toFixed(1) : '—'}
-                </div>
+              <p className="text-xs sm:text-sm text-[var(--k-text-2)] leading-relaxed">
+                Track episodes in one click, curate themed collections, and share your 52-week
+                anime heatmap across web &amp; mobile.
+              </p>
+
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <Link
+                  href="/login"
+                  className="px-4 py-2 rounded-full bg-[var(--k-accent-solid)] hover:opacity-90 text-white text-xs font-semibold transition"
+                >
+                  Sign In / Create Account →
+                </Link>
+                <Link
+                  href={toProfileHref('hello')}
+                  className="px-3.5 py-2 rounded-full bg-[var(--k-alt)] border border-[var(--k-border)] text-xs font-medium text-[var(--k-text-2)] hover:text-[var(--k-text)] transition"
+                >
+                  Sample (@hello)
+                </Link>
               </div>
             </div>
-
-            {/* 14-Day Watch Velocity Sparkline */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-[11px] text-[var(--k-text-2)]">
-                <span>14-day watch activity</span>
-                <span className="font-mono tabular-nums text-[var(--k-text)]">
-                  {last14TotalEps} ep {isDemoMode ? '· Demo' : ''}
-                </span>
+          ) : (
+            <div className="bento-tile rounded-[var(--k-radius)] bg-[var(--k-surface)] border border-[var(--k-border)] p-5 flex flex-col justify-between gap-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Sparkles className="w-4 h-4 text-[var(--k-accent)] shrink-0" aria-hidden="true" />
+                  <span className="text-xs font-bold uppercase tracking-wider text-[var(--k-text)]">
+                    Taste Pulse
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-[var(--k-accent-soft)] text-[var(--k-accent)] text-[11px] font-mono truncate">
+                    @{profile.username}
+                  </span>
+                </div>
+                <Link
+                  href={toProfileHref(profile.username)}
+                  className="text-xs font-semibold text-[var(--k-accent)] hover:underline shrink-0"
+                >
+                  Chronicle →
+                </Link>
               </div>
-              <div className="flex items-end gap-1 h-9 pt-1">
-                {last14Days.map((day) => {
-                  const pct =
-                    day.episodes === 0 ? 14 : Math.max(24, Math.round((day.episodes / maxDayEps) * 100));
-                  return (
-                    <div
-                      key={day.date}
-                      title={`${day.date}: ${day.episodes} ep`}
-                      className="flex-1 h-full flex items-end"
-                    >
+
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="rounded-xl bg-[var(--k-alt)] border border-[var(--k-border)] p-3">
+                  <div className="text-[10px] font-mono uppercase text-[var(--k-text-3)]">Watching</div>
+                  <div className="text-xl font-bold tabular-nums mt-0.5 text-[var(--k-text)]">
+                    {stats.watchingTitles}
+                  </div>
+                </div>
+                <div className="rounded-xl bg-[var(--k-alt)] border border-[var(--k-border)] p-3">
+                  <div className="text-[10px] font-mono uppercase text-[var(--k-text-3)]">Completed</div>
+                  <div className="text-xl font-bold tabular-nums mt-0.5 text-[var(--k-text)]">
+                    {stats.completedTitles}
+                  </div>
+                </div>
+                <div className="rounded-xl bg-[var(--k-alt)] border border-[var(--k-border)] p-3">
+                  <div className="text-[10px] font-mono uppercase text-[var(--k-text-3)]">Mean</div>
+                  <div className="text-xl font-bold tabular-nums mt-0.5 text-[var(--k-accent)]">
+                    {stats.meanScore != null ? stats.meanScore.toFixed(1) : '—'}
+                  </div>
+                </div>
+              </div>
+
+              {/* 14-Day Watch Velocity Sparkline */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[11px] text-[var(--k-text-2)]">
+                  <span>14-day watch activity</span>
+                  <span className="font-mono tabular-nums text-[var(--k-text)]">
+                    {last14TotalEps} ep {isDemoMode ? '· Demo' : ''}
+                  </span>
+                </div>
+                <div className="flex items-end gap-1 h-9 pt-1">
+                  {last14Days.map((day) => {
+                    const pct =
+                      day.episodes === 0 ? 14 : Math.max(24, Math.round((day.episodes / maxDayEps) * 100));
+                    return (
                       <div
-                        className="w-full rounded-sm transition-all"
-                        style={{
-                          height: `${pct}%`,
-                          backgroundColor: day.episodes > 0 ? 'var(--k-accent)' : 'var(--k-subtle)',
-                          opacity: day.episodes > 0 ? 0.9 : 0.75,
-                        }}
-                      />
-                    </div>
-                  );
-                })}
+                        key={day.date}
+                        title={`${day.date}: ${day.episodes} ep`}
+                        className="flex-1 h-full flex items-end"
+                      >
+                        <div
+                          className="w-full rounded-sm transition-all"
+                          style={{
+                            height: `${pct}%`,
+                            backgroundColor: day.episodes > 0 ? 'var(--k-accent)' : 'var(--k-subtle)',
+                            opacity: day.episodes > 0 ? 0.9 : 0.75,
+                          }}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             </div>
-          </div>
+          )}
 
           {/* Tile B: Weekly Airing Timeline */}
           <div className="bento-tile flex-1 rounded-[var(--k-radius)] bg-[var(--k-surface)] border border-[var(--k-border)] p-5 flex flex-col justify-between gap-3">

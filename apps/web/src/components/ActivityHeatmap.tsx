@@ -12,12 +12,12 @@ export function ActivityHeatmap({ heatmap }: { heatmap: ActivityHeatmapData }) {
         <div>
           <h2 className="text-sm sm:text-base font-semibold">52-Week Activity Heatmap</h2>
           <p className="text-xs text-[var(--k-text-3)] tabular-nums mt-0.5">
-            {heatmap.totalEpisodes.toLocaleString()} episodes logged across {heatmap.activeDays} active days
+            {heatmap.totalEpisodes.toLocaleString()} {heatmap.totalEpisodes === 1 ? 'episode' : 'episodes'} logged across {heatmap.activeDays} {heatmap.activeDays === 1 ? 'active day' : 'active days'}
           </p>
         </div>
         <span className="text-xs text-[var(--k-text-2)] tabular-nums">
           {hovered
-            ? `${hovered.date}: ${hovered.episodes} ep (${hovered.count} updates)`
+            ? `${hovered.date}: ${hovered.episodes} ep (${hovered.count} ${hovered.count === 1 ? 'update' : 'updates'})`
             : 'Hover a square to inspect'}
         </span>
       </div>

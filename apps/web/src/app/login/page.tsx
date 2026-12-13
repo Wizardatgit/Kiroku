@@ -21,7 +21,10 @@ export default function LoginPage() {
     if (!supabase) return;
     setSubmitting(true);
     setFeedback(null);
-    const redirectTo = typeof window !== 'undefined' ? `${window.location.origin}/` : undefined;
+    const redirectTo =
+      typeof window !== 'undefined'
+        ? `${window.location.origin}${window.location.pathname.replace(/\/login\/?$/, '/')}`
+        : undefined;
     try {
       if (mode === 'magic') {
         const { error } = await supabase.auth.signInWithOtp({

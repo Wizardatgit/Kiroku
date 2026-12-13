@@ -12,7 +12,8 @@ type StatusFilter = 'all' | EntryStatus;
 type SortKey = 'score' | 'progress' | 'title' | 'recent';
 
 export default function LibraryPage() {
-  const { entries, mediaMap, incrementEntryProgress, openQuickTrack } = useKiroku();
+  const { isConfigured, isDemoMode, authUserId, entries, mediaMap, incrementEntryProgress, openQuickTrack } =
+    useKiroku();
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
@@ -65,6 +66,34 @@ export default function LibraryPage() {
         return pctB - pctA;
       });
   }, [enriched, query, sortBy, statusFilter]);
+
+  if (isConfigured && !isDemoMode && !authUserId) {
+    return (
+      <div className="rounded-[var(--k-radius)] bg-[var(--k-surface)] border border-[var(--k-border)] p-10 text-center space-y-4">
+        <h1 className="text-2xl sm:text-3xl font-bold tracking-[-0.03em]">
+          Sign in to build your anime library
+        </h1>
+        <p className="text-xs sm:text-sm text-[var(--k-text-2)] max-w-md mx-auto">
+          Track episodes across Watching, Completed, Plan to Watch, Paused, and Dropped, and sync
+          your chronicle everywhere.
+        </p>
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+          <Link
+            href="/login"
+            className="px-5 py-2.5 rounded-full bg-[var(--k-accent-solid)] text-white text-xs sm:text-sm font-semibold hover:opacity-90 transition"
+          >
+            Sign In / Create Account →
+          </Link>
+          <Link
+            href="/"
+            className="px-4 py-2.5 rounded-full bg-[var(--k-subtle)] border border-[var(--k-border)] text-xs sm:text-sm font-medium"
+          >
+            Browse Discover
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5">

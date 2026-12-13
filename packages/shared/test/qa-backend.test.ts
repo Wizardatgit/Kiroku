@@ -5,6 +5,7 @@ import {
   UpsertEntryInputSchema,
   buildActivityHeatmap,
   computeTasteStats,
+  getAnimeDetailBundle,
   getAnimeEpisodesAndRecommendations,
   getTrendingAndSeasonal,
   incrementProgress,
@@ -530,4 +531,73 @@ test('getAnimeEpisodesAndRecommendations handles empty, cour-shifted, and absurd
   // Negative / zero totals synthesize nothing.
   const neg = await run({ episodes: -5, streamingEpisodes: [] });
   assert.deepEqual(neg.episodes, []);
+});
+
+test('getAnimeDetailBundle combines detail, ani.zip episode screencaps/airDates, and degrades gracefully', async () => {
+  const fetchMock = (async (input: RequestInfo | URL) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (url.includes('api.ani.zip')) {
+      return new Response(
+        JSON.stringify({
+          episodes: {
+            '1': {
+              episodeNumber: 1,
+              title: { en: "You Aren't E-Rank, Are You?" },
+              airDate: '2025-01-05',
+              image: 'https://artworks.thetvdb.com/ep1.jpg',
+              summary: 'First S-Rank raid.',
+            },
+            '2': {
+              episodeNumber: 2,
+              title: { en: "I Suppose You Aren't Aware" },
+              airDate: '2025-01-12',
+              image: 'https://artworks.thetvdb.com/ep2.jpg',
+            },
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    return new Response(
+      JSON.stringify({
+        data: {
+          Media: {
+            id: 176496,
+            title: { english: 'Solo Leveling Season 2' },
+            coverImage: { extraLarge: 'https://img/cover.jpg', color: '#4393e4' },
+            bannerImage: 'https://img/banner.jpg',
+            episodes: 3,
+            duration: 24,
+            genres: ['Action'],
+            seasonYear: 2025,
+            averageScore: 87,
+            format: 'TV',
+            status: 'FINISHED',
+            studios: { nodes: [{ name: 'A-1 Pictures' }] },
+            streamingEpisodes: [],
+            recommendations: { nodes: [] },
+          },
+        },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }) as typeof fetch;
+
+  const bundle = await getAnimeDetailBundle(176496, { fetchImpl: fetchMock });
+  assert.equal(bundle.media?.title, 'Solo Leveling Season 2');
+  assert.equal(bundle.episodes.length, 3);
+  assert.equal(bundle.episodes[0].thumbnailUrl, 'https://artworks.thetvdb.com/ep1.jpg');
+  assert.equal(bundle.episodes[0].airDate, '2025-01-05');
+  assert.equal(bundle.episodes[0].title, "You Aren't E-Rank, Are You?");
+  assert.equal(bundle.episodes[2].thumbnailUrl, null, 'missing episode thumbnail must stay null');
+  assert.equal(bundle.episodes[2].title, 'Episode 3');
+
+  const noZipFetch = (async (input: RequestInfo | URL) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (url.includes('api.ani.zip')) throw new Error('network error');
+    return fetchMock(input);
+  }) as typeof fetch;
+  const fallbackBundle = await getAnimeDetailBundle(176496, { fetchImpl: noZipFetch });
+  assert.equal(fallbackBundle.episodes.length, 3);
+  assert.equal(fallbackBundle.episodes[0].thumbnailUrl, null);
 });

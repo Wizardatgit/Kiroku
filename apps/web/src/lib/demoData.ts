@@ -36,10 +36,6 @@ export function getPaletteForMedia(mediaId: string): [string, string, string, st
   return presets[hash % presets.length];
 }
 
-function futureIso(hoursFromAnchor: number): string {
-  return new Date(DEMO_ANCHOR_MS + hoursFromAnchor * 3_600_000).toISOString();
-}
-
 export const DEMO_MEDIA_ITEMS: MediaItem[] = [
   {
     id: 'anilist:176496',
@@ -55,30 +51,12 @@ export const DEMO_MEDIA_ITEMS: MediaItem[] = [
     runtimeMins: 24,
     genres: ['Action', 'Adventure', 'Fantasy'],
     releaseYear: 2025,
-    nextAiringAt: futureIso(54),
-    nextAiringEp: 10,
+    nextAiringAt: null,
+    nextAiringEp: null,
     externalScore: 8.7,
     format: 'TV',
-    airingStatus: 'RELEASING',
+    airingStatus: 'FINISHED',
     studiosOrNetworks: ['A-1 Pictures'],
-    seasons: [
-      {
-        seasonNumber: 1,
-        name: 'Season 1',
-        episodeCount: 12,
-        airDate: '2024-01-07',
-        posterUrl: null,
-        overview: 'E-Rank hunter Sung Jinwoo awakens as a Player of the System.',
-      },
-      {
-        seasonNumber: 2,
-        name: 'Season 2: Arise from the Shadow',
-        episodeCount: 13,
-        airDate: '2025-01-05',
-        posterUrl: null,
-        overview: 'Jinwoo commands the Shadow Army into Jeju Island and Demon Castle.',
-      },
-    ],
   },
   {
     id: 'anilist:154587',
@@ -125,22 +103,12 @@ export const DEMO_MEDIA_ITEMS: MediaItem[] = [
     runtimeMins: 24,
     genres: ['Drama', 'Mystery'],
     releaseYear: 2023,
-    nextAiringAt: futureIso(19),
-    nextAiringEp: 20,
+    nextAiringAt: null,
+    nextAiringEp: null,
     externalScore: 8.9,
     format: 'TV',
-    airingStatus: 'RELEASING',
+    airingStatus: 'FINISHED',
     studiosOrNetworks: ['OLM', 'TOHO animation STUDIO'],
-    seasons: [
-      {
-        seasonNumber: 1,
-        name: 'Season 1',
-        episodeCount: 24,
-        airDate: '2023-10-22',
-        posterUrl: null,
-        overview: 'Herbalist Maomao solves medical mysteries inside the inner court.',
-      },
-    ],
   },
   {
     id: 'anilist:171018',
@@ -219,8 +187,8 @@ export const DEMO_MEDIA_ITEMS: MediaItem[] = [
     runtimeMins: 24,
     genres: ['Action', 'Sci-Fi'],
     releaseYear: 2024,
-    nextAiringAt: futureIso(92),
-    nextAiringEp: 8,
+    nextAiringAt: null,
+    nextAiringEp: null,
     externalScore: 8.2,
     format: 'TV',
     airingStatus: 'FINISHED',
@@ -272,7 +240,7 @@ export const DEMO_EPISODE_NAMES: Record<string, string[]> = {
 
 export function buildFallbackEpisodes(media: MediaItem, seasonNumber: number = 1): EpisodeItem[] {
   const season = media.seasons?.find((s) => s.seasonNumber === seasonNumber);
-  const count = Math.min(28, season?.episodeCount ?? media.totalUnits ?? 12);
+  const count = Math.min(200, season?.episodeCount ?? media.totalUnits ?? 12);
   const names = DEMO_EPISODE_NAMES[media.id] ?? [];
   return Array.from({ length: count }, (_, idx) => {
     const ep = idx + 1;
@@ -281,11 +249,9 @@ export function buildFallbackEpisodes(media: MediaItem, seasonNumber: number = 1
       seasonNumber,
       episodeNumber: ep,
       title: names[idx] ?? `Episode ${ep}`,
-      synopsis: `Episode ${ep} of ${media.title}.`,
-      thumbnailUrl: media.backdropUrl ?? media.posterUrl,
-      airDate: media.releaseYear
-        ? `${media.releaseYear}-${String((idx % 11) + 1).padStart(2, '0')}-${String(10 + (idx % 18)).padStart(2, '0')}`
-        : null,
+      synopsis: null,
+      thumbnailUrl: null,
+      airDate: null,
       runtimeMins: media.runtimeMins ?? 24,
     };
   });

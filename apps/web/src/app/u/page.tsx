@@ -48,10 +48,12 @@ function PublicProfileInner() {
   } = useKiroku();
 
   const rawUserParam = searchParams.get('user');
-  const username = rawUserParam ? decodeURIComponent(rawUserParam).trim() || localProfile.username : localProfile.username;
+  const trimmedUserParam = rawUserParam ? decodeURIComponent(rawUserParam).trim() : '';
+  const hasSignedInAccount = Boolean(authUserId) || isDemoMode;
+  const username = trimmedUserParam || (hasSignedInAccount ? localProfile.username : '');
 
   const [remoteData, setRemoteData] = useState<PublicProfileData | null>(null);
-  const [loading, setLoading] = useState<boolean>(Boolean(supabase));
+  const [loading, setLoading] = useState<boolean>(Boolean(supabase && username));
   const [copied, setCopied] = useState(false);
 
   const [editingProfile, setEditingProfile] = useState(false);
@@ -67,10 +69,10 @@ function PublicProfileInner() {
   const [newColDesc, setNewColDesc] = useState('');
   const [creatingCol, setCreatingCol] = useState(false);
 
-  const isOwnLocal = username.toLowerCase() === localProfile.username.toLowerCase();
+  const isOwnLocal = Boolean(hasSignedInAccount && username.toLowerCase() === localProfile.username.toLowerCase());
 
   useEffect(() => {
-    if (!supabase) {
+    if (!supabase || !username) {
       setLoading(false);
       return;
     }
@@ -93,7 +95,7 @@ function PublicProfileInner() {
 
   const data: PublicProfileData | null =
     remoteData ??
-    (isOwnLocal || !supabase
+    (hasSignedInAccount && (isOwnLocal || !supabase)
       ? {
           profile: localProfile,
           entries: localEntries,
@@ -103,6 +105,34 @@ function PublicProfileInner() {
           collections: localCollections,
         }
       : null);
+
+  if (!username) {
+    return (
+      <div className="rounded-[var(--k-radius)] bg-[var(--k-surface)] border border-[var(--k-border)] p-10 text-center space-y-4">
+        <h1 className="text-2xl sm:text-3xl font-bold tracking-[-0.03em]">
+          Sign in to claim your @username Chronicle
+        </h1>
+        <p className="text-xs sm:text-sm text-[var(--k-text-2)] max-w-md mx-auto">
+          Create a Kiroku account to unlock your public shareable profile, 52-week watch heatmap,
+          and curated anime collections.
+        </p>
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+          <Link
+            href="/login"
+            className="px-5 py-2.5 rounded-full bg-[var(--k-accent-solid)] text-white text-xs sm:text-sm font-semibold hover:opacity-90 transition"
+          >
+            Sign In / Create Account →
+          </Link>
+          <Link
+            href={toProfileHref('hello')}
+            className="px-4 py-2.5 rounded-full bg-[var(--k-subtle)] border border-[var(--k-border)] text-xs sm:text-sm font-medium"
+          >
+            View Example (@hello)
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   const isOwner = Boolean(
     data && ((isDemoMode && isOwnLocal) || (Boolean(authUserId) && data.profile.id === authUserId)),

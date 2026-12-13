@@ -5,8 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Check, FolderPlus, Plus } from 'lucide-react';
 import {
-  getAnimeDetail,
-  getAnimeEpisodesAndRecommendations,
+  getAnimeDetailBundle,
   type EpisodeItem,
   type MediaItem,
   type SeasonInfo,
@@ -102,24 +101,22 @@ function TitleDetailInner() {
     async function loadDetail() {
       if (!parsed) return;
       try {
-        const [detail, epAndRecs] = await Promise.all([
-          getAnimeDetail(parsed.externalId),
-          getAnimeEpisodesAndRecommendations(parsed.externalId),
-        ]);
+        const bundle = await getAnimeDetailBundle(parsed.externalId);
         if (cancelled) return;
+        const { media: detail, episodes: loadedEpisodes, recommendations: loadedRecs } = bundle;
         if (detail) {
           setFetchedMedia(detail);
           rememberMedia(detail);
         }
         const activeMedia = detail ?? cachedMedia;
-        if (epAndRecs.episodes.length > 0) {
-          setEpisodes(epAndRecs.episodes);
+        if (loadedEpisodes.length > 0) {
+          setEpisodes(loadedEpisodes);
         } else if (activeMedia) {
           setEpisodes(buildFallbackEpisodes(activeMedia, 1));
         }
-        if (epAndRecs.recommendations.length > 0) {
-          setRecommendations(epAndRecs.recommendations);
-          rememberMedia(epAndRecs.recommendations);
+        if (loadedRecs.length > 0) {
+          setRecommendations(loadedRecs);
+          rememberMedia(loadedRecs);
         } else {
           setRecommendations(
             DEMO_MEDIA_ITEMS.filter((m) => m.id !== parsed.mediaId).slice(0, 6),
@@ -242,8 +239,24 @@ function TitleDetailInner() {
 
   const currentProgress = entry?.progress ?? 0;
   const statusInfo = STATUS_META[entry?.status ?? 'plan'];
-  const countdown = formatCountdown(media.nextAiringAt, nowMs);
+  const countdown = media.airingStatus === 'RELEASING' ? formatCountdown(media.nextAiringAt, nowMs) : null;
   const heroHue = media.accentColor || 'var(--k-accent)';
+  const isMovie =
+    media.format === 'MOVIE' ||
+    (media.totalUnits === 1 && media.format !== 'TV' && displayedEpisodes.length <= 1);
+  const isCompleted =
+    media.totalUnits != null && media.totalUnits > 0 && currentProgress >= media.totalUnits;
+
+  const distinctThumbCount = useMemo(() => {
+    const urls = new Set(displayedEpisodes.map(({ ep }) => ep.thumbnailUrl).filter(Boolean));
+    return urls.size;
+  }, [displayedEpisodes]);
+
+  const hasDistinctThumbnails =
+    displayedEpisodes.length > 0 &&
+    distinctThumbCount >= Math.min(2, displayedEpisodes.length) &&
+    displayedEpisodes.filter(({ ep }) => Boolean(ep.thumbnailUrl)).length >=
+      Math.ceil(displayedEpisodes.length * 0.4);
 
   async function ensureEntryExists() {
     if (entry) return entry;
@@ -417,14 +430,47 @@ function TitleDetailInner() {
 
           {/* Primary Action Bar */}
           <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => void incrementEntryProgress(media, 1)}
-              className="px-5 py-2.5 rounded-full bg-[var(--k-accent-solid)] hover:opacity-90 text-white text-xs sm:text-sm font-semibold cursor-pointer tabular-nums transition shadow-lg"
-            >
-              +1 Episode (E{Math.min(media.totalUnits ?? currentProgress + 1, currentProgress + 1)} /{' '}
-              {media.totalUnits ?? '?'})
-            </button>
+            {isMovie ? (
+              <button
+                type="button"
+                onClick={() =>
+                  currentProgress >= 1
+                    ? openQuickTrack(media, entry)
+                    : void saveTrackerEntry(
+                        {
+                          mediaId: media.id,
+                          status: 'completed',
+                          progress: 1,
+                          score: entry?.score ?? null,
+                          isFavorite: entry?.isFavorite ?? false,
+                          notes: entry?.notes ?? null,
+                        },
+                        media,
+                      )
+                }
+                className="px-5 py-2.5 rounded-full bg-[var(--k-accent-solid)] hover:opacity-90 text-white text-xs sm:text-sm font-semibold cursor-pointer tabular-nums transition shadow-lg"
+              >
+                {currentProgress >= 1 ? '✓ Movie Watched' : 'Mark Movie Watched'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() =>
+                  isCompleted ? openQuickTrack(media, entry) : void incrementEntryProgress(media, 1)
+                }
+                className={`px-5 py-2.5 rounded-full text-white text-xs sm:text-sm font-semibold cursor-pointer tabular-nums transition shadow-lg ${
+                  isCompleted
+                    ? 'bg-emerald-600/90 hover:bg-emerald-600'
+                    : 'bg-[var(--k-accent-solid)] hover:opacity-90'
+                }`}
+              >
+                {isCompleted
+                  ? `✓ Completed (${currentProgress} / ${media.totalUnits})`
+                  : `+1 Episode (E${Math.min(media.totalUnits ?? currentProgress + 1, currentProgress + 1)} / ${
+                      media.totalUnits ?? '?'
+                    })`}
+              </button>
+            )}
 
             <button
               type="button"
@@ -578,7 +624,8 @@ function TitleDetailInner() {
               </div>
               <div>
                 <span className="text-[var(--k-text-3)]">Runtime:</span>{' '}
-                {formatRuntime(media.runtimeMins)} per ep
+                {formatRuntime(media.runtimeMins)}
+                {isMovie ? '' : ' per ep'}
               </div>
               <div>
                 <span className="text-[var(--k-text-3)]">Status:</span> {media.airingStatus ?? '—'}
@@ -601,109 +648,213 @@ function TitleDetailInner() {
         </div>
       </section>
 
-      {/* Anime Episode Guide */}
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <select
-            value={selectedSeason}
-            onChange={(e) => handleSeasonChange(Number.parseInt(e.target.value, 10))}
-            aria-label="Select season"
-            className="px-3.5 py-2 rounded-xl text-sm font-semibold bg-[var(--k-surface)] border border-[var(--k-border)] text-[var(--k-text)] cursor-pointer"
-          >
-            {seasons.map((s) => (
-              <option key={s.seasonNumber} value={s.seasonNumber}>
-                {s.name} ({s.episodeCount} Ep)
-              </option>
-            ))}
-          </select>
-
-          <div className="flex flex-wrap items-center gap-2">
+      {/* Feature Film Tracking Summary OR Anime Episode Guide */}
+      {isMovie ? (
+        <section className="rounded-[var(--k-radius)] bg-[var(--k-surface)] border border-[var(--k-border)] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="text-xs font-mono uppercase tracking-wider text-[var(--k-accent)]">
+              Feature Film
+            </div>
+            <h2 className="text-lg font-semibold text-[var(--k-text)]">{media.title}</h2>
+            <p className="text-xs text-[var(--k-text-2)]">
+              {formatRuntime(media.runtimeMins)} runtime ·{' '}
+              {currentProgress >= 1 ? 'Logged as watched in your chronicle' : 'Not logged yet'}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
-              onClick={() => setSortOrder((s) => (s === 'oldest' ? 'newest' : 'oldest'))}
-              className="px-3.5 py-2 rounded-xl text-xs font-medium bg-[var(--k-surface)] border border-[var(--k-border)] text-[var(--k-text-2)] hover:text-[var(--k-text)] cursor-pointer transition"
+              onClick={() =>
+                void saveTrackerEntry(
+                  {
+                    mediaId: media.id,
+                    status: currentProgress >= 1 ? 'plan' : 'completed',
+                    progress: currentProgress >= 1 ? 0 : 1,
+                    score: entry?.score ?? null,
+                    isFavorite: entry?.isFavorite ?? false,
+                    notes: entry?.notes ?? null,
+                  },
+                  media,
+                )
+              }
+              className={`px-4 py-2 rounded-full text-xs font-semibold cursor-pointer transition ${
+                currentProgress >= 1
+                  ? 'bg-emerald-500/15 border border-emerald-400/40 text-emerald-300'
+                  : 'bg-[var(--k-accent-solid)] text-white hover:opacity-90'
+              }`}
             >
-              Sort: {sortOrder === 'oldest' ? 'Oldest First' : 'Newest First'}
-            </button>
-            <button
-              type="button"
-              onClick={() => void markSeasonAsWatched(media, seasons, selectedSeason)}
-              className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--k-subtle)] border border-[var(--k-border)] text-[var(--k-accent)] hover:border-[var(--k-accent)] cursor-pointer transition"
-            >
-              ✓ Mark Season as Watched
+              {currentProgress >= 1 ? '✓ Watched (Click to reset)' : 'Mark Movie Watched'}
             </button>
           </div>
-        </div>
+        </section>
+      ) : (
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              {seasons.length > 1 ? (
+                <select
+                  value={selectedSeason}
+                  onChange={(e) => handleSeasonChange(Number.parseInt(e.target.value, 10))}
+                  aria-label="Select season"
+                  className="px-3.5 py-2 rounded-xl text-sm font-semibold bg-[var(--k-surface)] border border-[var(--k-border)] text-[var(--k-text)] cursor-pointer"
+                >
+                  {seasons.map((s) => (
+                    <option key={s.seasonNumber} value={s.seasonNumber}>
+                      {s.name} ({s.episodeCount} Ep)
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <div className="px-3.5 py-2 rounded-xl text-sm font-semibold bg-[var(--k-surface)] border border-[var(--k-border)] text-[var(--k-text)]">
+                  Episodes ({displayedEpisodes.length})
+                </div>
+              )}
+            </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {displayedEpisodes.map(({ ep, trackProgress }) => {
-            const watched = currentProgress >= trackProgress;
-            return (
+            <div className="flex flex-wrap items-center gap-2">
               <button
-                key={ep.id}
                 type="button"
-                onClick={() => void toggleEpisodeWatched(trackProgress)}
-                className="ep-card group text-left cursor-pointer rounded-[var(--k-radius)] bg-[var(--k-surface)] border border-[var(--k-border)] hover:border-[var(--k-accent)]/50 overflow-hidden flex flex-col transition"
+                onClick={() => setSortOrder((s) => (s === 'oldest' ? 'newest' : 'oldest'))}
+                className="px-3.5 py-2 rounded-xl text-xs font-medium bg-[var(--k-surface)] border border-[var(--k-border)] text-[var(--k-text-2)] hover:text-[var(--k-text)] cursor-pointer transition"
               >
-                <div className="relative aspect-video w-full overflow-hidden">
-                  <PosterArtwork
-                    mediaId={media.id}
-                    title={ep.title}
-                    imageUrl={ep.thumbnailUrl ?? media.backdropUrl ?? media.posterUrl}
-                    landscape
-                    episodeBadge={ep.episodeNumber}
-                  />
-                  <span
-                    className={`absolute top-2.5 left-2.5 px-2 py-0.5 rounded bg-black/80 text-[11px] font-semibold ${
-                      watched ? 'text-emerald-300' : 'text-slate-300'
+                Sort: {sortOrder === 'oldest' ? 'Oldest First' : 'Newest First'}
+              </button>
+              <button
+                type="button"
+                onClick={() => void markSeasonAsWatched(media, seasons, selectedSeason)}
+                className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--k-subtle)] border border-[var(--k-border)] text-[var(--k-accent)] hover:border-[var(--k-accent)] cursor-pointer transition"
+              >
+                ✓ Mark Season as Watched
+              </button>
+            </div>
+          </div>
+
+          {hasDistinctThumbnails ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {displayedEpisodes.map(({ ep, trackProgress }) => {
+                const watched = currentProgress >= trackProgress;
+                return (
+                  <button
+                    key={ep.id}
+                    type="button"
+                    onClick={() => void toggleEpisodeWatched(trackProgress)}
+                    className="ep-card group text-left cursor-pointer rounded-[var(--k-radius)] bg-[var(--k-surface)] border border-[var(--k-border)] hover:border-[var(--k-accent)]/50 overflow-hidden flex flex-col transition"
+                  >
+                    <div className="relative aspect-video w-full overflow-hidden bg-[var(--k-alt)]">
+                      {ep.thumbnailUrl ? (
+                        <PosterArtwork
+                          mediaId={media.id}
+                          title={ep.title}
+                          imageUrl={ep.thumbnailUrl}
+                          landscape
+                          episodeBadge={ep.episodeNumber}
+                        />
+                      ) : (
+                        <div className="h-full w-full flex flex-col items-center justify-center bg-[var(--k-alt)] text-[var(--k-text-3)]">
+                          <span className="font-mono text-lg font-bold text-[var(--k-text-2)]">
+                            E{String(ep.episodeNumber).padStart(2, '0')}
+                          </span>
+                          <span className="text-[11px]">No screencap yet</span>
+                        </div>
+                      )}
+                      <span
+                        className={`absolute top-2.5 left-2.5 px-2 py-0.5 rounded bg-black/80 text-[11px] font-semibold ${
+                          watched ? 'text-emerald-300' : 'text-slate-300'
+                        }`}
+                      >
+                        {watched ? '✓ Watched' : 'Unwatched'}
+                      </span>
+                      <span className="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded bg-black/80 text-[11px] font-semibold text-white tabular-nums">
+                        {ep.runtimeMins ? `${ep.runtimeMins}m` : '24m'}
+                      </span>
+
+                      <div className="ep-hover z-10 absolute inset-0 bg-[#07090F]/95 backdrop-blur-md p-3.5 flex flex-col justify-between">
+                        <div className="text-[11px] text-slate-300 tabular-nums">
+                          {ep.airDate ? `Aired ${ep.airDate}` : `Episode ${ep.episodeNumber}`}
+                        </div>
+                        <p className="text-xs text-slate-100 line-clamp-3 leading-relaxed">
+                          {ep.synopsis || `Episode ${ep.episodeNumber} of ${media.title}.`}
+                        </p>
+                        <div className="text-xs font-bold text-[var(--k-accent)]">
+                          {watched ? '✓ Click to unmark' : 'Click to mark watched'}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="p-3.5 space-y-1.5 flex-1 flex flex-col justify-between w-full">
+                      <div>
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--k-text-3)] truncate">
+                          {media.title}
+                        </div>
+                        <div className="text-sm font-semibold leading-snug mt-0.5 line-clamp-1 text-[var(--k-text)]">
+                          E{ep.episodeNumber} · {ep.title}
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between text-xs pt-1">
+                        <span className="text-[var(--k-text-2)] tabular-nums">
+                          {ep.airDate ?? '—'}
+                        </span>
+                        <span
+                          className={`font-semibold ${
+                            watched ? 'text-emerald-400' : 'text-[var(--k-accent)]'
+                          }`}
+                        >
+                          {watched ? 'Watched ✓' : 'Mark Watched'}
+                        </span>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {displayedEpisodes.map(({ ep, trackProgress }) => {
+                const watched = currentProgress >= trackProgress;
+                return (
+                  <button
+                    key={ep.id}
+                    type="button"
+                    onClick={() => void toggleEpisodeWatched(trackProgress)}
+                    className={`text-left cursor-pointer rounded-[var(--k-radius)] border p-3.5 flex items-center justify-between gap-3 transition ${
+                      watched
+                        ? 'bg-[var(--k-accent-soft)]/50 border-[var(--k-accent)]/40'
+                        : 'bg-[var(--k-surface)] border-[var(--k-border)] hover:border-[var(--k-accent)]/50'
                     }`}
                   >
-                    {watched ? '✓ Watched' : 'Unwatched'}
-                  </span>
-                  <span className="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded bg-black/80 text-[11px] font-semibold text-white tabular-nums">
-                    {ep.runtimeMins ? `${ep.runtimeMins}m` : '24m'}
-                  </span>
-
-                  <div className="ep-hover z-10 absolute inset-0 bg-[var(--k-bg)]/95 p-3.5 flex flex-col justify-between">
-                    <div className="text-[11px] text-[var(--k-text-2)] tabular-nums">
-                      {ep.airDate ? `Aired ${ep.airDate}` : `Episode ${ep.episodeNumber}`}
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span
+                        className={`w-10 h-10 rounded-xl font-mono text-xs font-bold flex items-center justify-center shrink-0 tabular-nums ${
+                          watched
+                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
+                            : 'bg-[var(--k-alt)] text-[var(--k-text)] border border-[var(--k-border)]'
+                        }`}
+                      >
+                        E{String(ep.episodeNumber).padStart(2, '0')}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-xs sm:text-sm font-semibold text-[var(--k-text)] truncate">
+                          {ep.title}
+                        </div>
+                        <div className="text-[11px] font-mono text-[var(--k-text-2)] tabular-nums mt-0.5">
+                          {ep.airDate ?? `${ep.runtimeMins ?? 24}m`}
+                        </div>
+                      </div>
                     </div>
-                    <p className="text-xs text-[var(--k-text)] line-clamp-3 leading-relaxed">
-                      {ep.synopsis || `Episode ${ep.episodeNumber} of ${media.title}.`}
-                    </p>
-                    <div className="text-xs font-bold text-[var(--k-accent)]">
-                      {watched ? '✓ Click to unmark' : 'Click to mark watched'}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="p-3.5 space-y-1.5 flex-1 flex flex-col justify-between w-full">
-                  <div>
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--k-text-3)] truncate">
-                      {media.title}
-                    </div>
-                    <div className="text-sm font-semibold leading-snug mt-0.5 line-clamp-1 text-[var(--k-text)]">
-                      E{ep.episodeNumber} · {ep.title}
-                    </div>
-                  </div>
-                  <div className="flex items-center justify-between text-xs pt-1">
-                    <span className="text-[var(--k-text-2)] tabular-nums">
-                      {ep.airDate ?? '—'}
-                    </span>
                     <span
-                      className={`font-semibold ${
+                      className={`shrink-0 text-xs font-semibold ${
                         watched ? 'text-emerald-400' : 'text-[var(--k-accent)]'
                       }`}
                     >
-                      {watched ? 'Watched ✓' : 'Mark Watched'}
+                      {watched ? '✓ Watched' : 'Mark'}
                     </span>
-                  </div>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </section>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* More Like This Rail (2:3 Portraits) */}
       {recommendations.length > 0 && (

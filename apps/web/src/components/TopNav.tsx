@@ -13,13 +13,15 @@ export function TopNav() {
     profile,
     setSearchOpen,
     isConfigured,
+    isDemoMode,
     authUserId,
     signOut,
     darkTheme,
     toggleDarkTheme,
   } = useKiroku();
 
-  const profileHref = toProfileHref(profile.username);
+  const hasAccount = Boolean(authUserId) || isDemoMode;
+  const profileHref = hasAccount ? toProfileHref(profile.username) : '/login';
   const navItems = [
     { href: '/', label: 'Discover', active: pathname === '/' },
     { href: '/library', label: 'Library', active: pathname.startsWith('/library') },
@@ -52,7 +54,7 @@ export function TopNav() {
               />
               <span>Kiroku</span>
             </Link>
-            <div className="hidden md:flex items-center gap-5 text-sm">
+            <div className="hidden lg:flex items-center gap-5 text-sm">
               {navItems.map((item) => (
                 <Link
                   key={item.label}
@@ -132,8 +134,8 @@ export function TopNav() {
           </div>
         </nav>
 
-        {/* Mobile compact pill bar cleanly contained inside sticky header */}
-        <div className="md:hidden grid grid-cols-5 gap-1 pb-0.5">
+        {/* Mobile & tablet compact pill bar cleanly contained inside sticky header */}
+        <div className="lg:hidden grid grid-cols-5 gap-1 pb-0.5">
           {navItems.map((item) => (
             <Link
               key={item.label}

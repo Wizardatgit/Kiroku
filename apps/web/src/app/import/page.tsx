@@ -14,7 +14,7 @@ import { StatusPill } from '@/components/StatusPill';
 export default function ImportPage() {
   const { commitImportRows, showToast } = useKiroku();
 
-  const [anilistUser, setAnilistUser] = useState('esh');
+  const [anilistUser, setAnilistUser] = useState('');
   const [previewRows, setPreviewRows] = useState<ImportRow[]>([]);
   const [busyLabel, setBusyLabel] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -130,7 +130,7 @@ export default function ImportPage() {
               type="text"
               value={anilistUser}
               onChange={(e) => setAnilistUser(e.target.value)}
-              placeholder="AniList username"
+              placeholder="Enter your AniList username"
               className="flex-1 min-w-0 px-3 py-2 rounded-lg text-xs bg-[var(--k-subtle)] border border-[var(--k-border)] text-[var(--k-text)] focus:outline-none focus:border-[var(--k-accent)]"
             />
             <button
