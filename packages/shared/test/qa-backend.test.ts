@@ -600,4 +600,39 @@ test('getAnimeDetailBundle combines detail, ani.zip episode screencaps/airDates,
   const fallbackBundle = await getAnimeDetailBundle(176496, { fetchImpl: noZipFetch });
   assert.equal(fallbackBundle.episodes.length, 3);
   assert.equal(fallbackBundle.episodes[0].thumbnailUrl, null);
+
+  // Cour-shifted streamingEpisodes (E13..E14 for 2-ep cour) must re-index to E1..E2 without duplicating.
+  const courMock = (async (input: RequestInfo | URL) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (url.includes('api.ani.zip')) {
+      return new Response(
+        JSON.stringify({ episodes: { '1': { episodeNumber: 1, airDate: '2025-01-05' }, '2': { episodeNumber: 2, airDate: '2025-01-12' } } }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    return new Response(
+      JSON.stringify({
+        data: {
+          Media: {
+            id: 176496,
+            title: { english: 'Cour 2' },
+            episodes: 2,
+            duration: 24,
+            genres: ['Action'],
+            streamingEpisodes: [
+              { title: 'Episode 13 - First', thumbnail: 'https://cr/13.jpg' },
+              { title: 'Episode 14 - Second', thumbnail: 'https://cr/14.jpg' },
+            ],
+            recommendations: { nodes: [] },
+          },
+        },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }) as typeof fetch;
+  const courBundle = await getAnimeDetailBundle(176496, { fetchImpl: courMock });
+  assert.equal(courBundle.episodes.length, 2, 'must not duplicate into 4 episodes');
+  assert.equal(courBundle.episodes[0].episodeNumber, 1);
+  assert.equal(courBundle.episodes[0].thumbnailUrl, 'https://cr/13.jpg');
+  assert.equal(courBundle.episodes[0].airDate, '2025-01-05');
 });

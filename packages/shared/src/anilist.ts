@@ -468,16 +468,29 @@ function buildEpisodeListFromRaw(
   const defaultRuntime = raw.duration ?? null;
   const byEpNum = new Map<number, EpisodeItem>();
 
-  (raw.streamingEpisodes ?? []).forEach((ep, index) => {
-    const parsed = parseStreamingEpisodeTitle(ep.title, index + 1);
-    const meta = aniZipByEp.get(parsed.episodeNumber);
+  const parsedStreams = (raw.streamingEpisodes ?? []).map((ep, index) => ({
+    raw: ep,
+    parsed: parseStreamingEpisodeTitle(ep.title, index + 1),
+  }));
+  const targetCount = Math.max(0, Math.min(raw.episodes ?? 0, 200));
+  const minStreamEp =
+    parsedStreams.length > 0
+      ? Math.min(...parsedStreams.map((s) => s.parsed.episodeNumber))
+      : 1;
+  // Normalize cour-shifted numbering (e.g. Solo Leveling S2 E13..E25 with episodes=13 -> E1..E13)
+  const isCourShifted =
+    minStreamEp > 1 && targetCount > 0 && parsedStreams.length <= targetCount + 2;
+
+  parsedStreams.forEach(({ raw: ep, parsed }, index) => {
+    const epNum = isCourShifted ? index + 1 : parsed.episodeNumber;
+    const meta = aniZipByEp.get(epNum);
     const zipTitle = meta?.title?.en?.trim() || meta?.title?.['x-jat']?.trim() || null;
     const cleanParsedTitle =
       parsed.title === `Episode ${parsed.episodeNumber}` && zipTitle ? zipTitle : parsed.title;
-    byEpNum.set(parsed.episodeNumber, {
-      id: `${mediaId}:ep:${parsed.episodeNumber}`,
+    byEpNum.set(epNum, {
+      id: `${mediaId}:ep:${epNum}`,
       seasonNumber: 1,
-      episodeNumber: parsed.episodeNumber,
+      episodeNumber: epNum,
       title: cleanParsedTitle,
       synopsis: meta?.overview?.trim() || meta?.summary?.trim() || null,
       thumbnailUrl: ep.thumbnail ?? meta?.image ?? null,
@@ -487,7 +500,6 @@ function buildEpisodeListFromRaw(
     });
   });
 
-  const targetCount = Math.max(0, Math.min(raw.episodes ?? 0, 200));
   for (let epNum = 1; epNum <= targetCount; epNum += 1) {
     if (byEpNum.has(epNum)) continue;
     const meta = aniZipByEp.get(epNum);

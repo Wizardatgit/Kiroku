@@ -205,6 +205,17 @@ function TitleDetailInner() {
     );
   }, [collections, entry]);
 
+  const distinctThumbCount = useMemo(() => {
+    const urls = new Set(displayedEpisodes.map(({ ep }) => ep.thumbnailUrl).filter(Boolean));
+    return urls.size;
+  }, [displayedEpisodes]);
+
+  const hasDistinctThumbnails =
+    displayedEpisodes.length > 0 &&
+    distinctThumbCount >= Math.min(2, displayedEpisodes.length) &&
+    displayedEpisodes.filter(({ ep }) => Boolean(ep.thumbnailUrl)).length >=
+      Math.ceil(displayedEpisodes.length * 0.4);
+
   if (!parsed) {
     return (
       <div className="rounded-[var(--k-radius)] bg-[var(--k-surface)] border border-[var(--k-border)] p-10 text-center space-y-3">
@@ -246,17 +257,6 @@ function TitleDetailInner() {
     (media.totalUnits === 1 && media.format !== 'TV' && displayedEpisodes.length <= 1);
   const isCompleted =
     media.totalUnits != null && media.totalUnits > 0 && currentProgress >= media.totalUnits;
-
-  const distinctThumbCount = useMemo(() => {
-    const urls = new Set(displayedEpisodes.map(({ ep }) => ep.thumbnailUrl).filter(Boolean));
-    return urls.size;
-  }, [displayedEpisodes]);
-
-  const hasDistinctThumbnails =
-    displayedEpisodes.length > 0 &&
-    distinctThumbCount >= Math.min(2, displayedEpisodes.length) &&
-    displayedEpisodes.filter(({ ep }) => Boolean(ep.thumbnailUrl)).length >=
-      Math.ceil(displayedEpisodes.length * 0.4);
 
   async function ensureEntryExists() {
     if (entry) return entry;
