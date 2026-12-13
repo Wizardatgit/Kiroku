@@ -601,7 +601,7 @@ test('getAnimeDetailBundle combines detail, ani.zip episode screencaps/airDates,
   assert.equal(fallbackBundle.episodes.length, 3);
   assert.equal(fallbackBundle.episodes[0].thumbnailUrl, null);
 
-  // Cour-shifted streamingEpisodes (E13..E14 for 2-ep cour) must re-index to E1..E2 without duplicating.
+  // Cour-shifted streamingEpisodes returned newest-first (E14, E13 for 2-ep cour) must preserve E1/E2 order.
   const courMock = (async (input: RequestInfo | URL) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     if (url.includes('api.ani.zip')) {
@@ -620,8 +620,8 @@ test('getAnimeDetailBundle combines detail, ani.zip episode screencaps/airDates,
             duration: 24,
             genres: ['Action'],
             streamingEpisodes: [
-              { title: 'Episode 13 - First', thumbnail: 'https://cr/13.jpg' },
               { title: 'Episode 14 - Second', thumbnail: 'https://cr/14.jpg' },
+              { title: 'Episode 13 - First', thumbnail: 'https://cr/13.jpg' },
             ],
             recommendations: { nodes: [] },
           },
@@ -633,6 +633,10 @@ test('getAnimeDetailBundle combines detail, ani.zip episode screencaps/airDates,
   const courBundle = await getAnimeDetailBundle(176496, { fetchImpl: courMock });
   assert.equal(courBundle.episodes.length, 2, 'must not duplicate into 4 episodes');
   assert.equal(courBundle.episodes[0].episodeNumber, 1);
+  assert.equal(courBundle.episodes[0].title, 'First');
   assert.equal(courBundle.episodes[0].thumbnailUrl, 'https://cr/13.jpg');
   assert.equal(courBundle.episodes[0].airDate, '2025-01-05');
+  assert.equal(courBundle.episodes[1].episodeNumber, 2);
+  assert.equal(courBundle.episodes[1].title, 'Second');
+  assert.equal(courBundle.episodes[1].airDate, '2025-01-12');
 });

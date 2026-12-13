@@ -481,8 +481,10 @@ function buildEpisodeListFromRaw(
   const isCourShifted =
     minStreamEp > 1 && targetCount > 0 && parsedStreams.length <= targetCount + 2;
 
-  parsedStreams.forEach(({ raw: ep, parsed }, index) => {
-    const epNum = isCourShifted ? index + 1 : parsed.episodeNumber;
+  parsedStreams.forEach(({ raw: ep, parsed }) => {
+    const epNum = isCourShifted
+      ? parsed.episodeNumber - (minStreamEp - 1)
+      : parsed.episodeNumber;
     const meta = aniZipByEp.get(epNum);
     const zipTitle = meta?.title?.en?.trim() || meta?.title?.['x-jat']?.trim() || null;
     const cleanParsedTitle =
